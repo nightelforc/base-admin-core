@@ -1,21 +1,36 @@
-// Command migrate 执行 SQL 迁移并创建首个管理员，供集群 Job 在服务启动前调用。
+// Command migrate 执行 SQL 迁移、数据填充并创建首个管理员，供集群 Job 在
+// 服务启动前调用，也可以在本地直接用 go run 运行。
 //
-// 应用进程（cmd/server）不再执行迁移或 bootstrap：DDL 与引导数据只在 Job 中运行，
-// 因此运行期的连接池不会被迁移占用，也不会出现多副本并发迁移。
+// 子命令：
+//
+//	migrate            应用 schema → 运行 seeder → 引导首个管理员（Job 默认）
+//	migrate schema     只应用 schema
+//	migrate seed       只运行 seeder
+//	migrate status     只读比对本地迁移与数据库，不建表、不写库
+//
+// --dry-run 打印将要发生的事，不写数据库。应用进程（cmd/server）不执行迁移或
+// bootstrap：DDL 与引导数据只在 Job 中运行，因此运行期的连接池不会被迁移占用，
+// 也不会出现多副本并发迁移。
 package main
 
 import (
 	"context"
+	"flag"
 	"fmt"
+	"io"
+	"log/slog"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
+	"time"
 
 	"github.com/joho/godotenv"
 
 	"github.com/nightelforc/base-admin-core/backend/internal/bootstrap"
 	"github.com/nightelforc/base-admin-core/backend/internal/config"
 	"github.com/nightelforc/base-admin-core/backend/internal/repository"
+	"github.com/nightelforc/base-admin-core/backend/internal/seed"
 	"github.com/nightelforc/base-admin-core/backend/migrations"
 	"github.com/nightelforc/base-admin-core/backend/pkg/logger"
 	"github.com/nightelforc/base-admin-core/backend/pkg/migrate"
@@ -23,14 +38,73 @@ import (
 	"github.com/nightelforc/base-admin-core/backend/pkg/postgres"
 )
 
+const usage = `usage: migrate [status|schema|seed] [flags]
+
+Commands:
+  (none)   apply schema, run seeders, then bootstrap the first admin
+  schema   apply schema migrations only
+  seed     run registered seeders only
+  status   print applied/pending/modified files without writing
+
+Flags:
+  --dry-run              print what would happen without writing
+  --lock-timeout         max wait for a table lock (default 3s; 0 uses the
+                         default, a negative value disables the limit)
+  --statement-timeout    max duration of one migration statement (default 5m;
+                         0 uses the default, a negative value disables it)
+  --lock-wait            max wait for the migration advisory lock (default 30s;
+                         0 uses the default, a negative value tries once)`
+
 func main() {
-	if err := run(); err != nil {
+	if err := run(os.Args[1:]); err != nil {
 		fmt.Fprintf(os.Stderr, "fatal: %v\n", err)
 		os.Exit(1)
 	}
 }
 
-func run() error {
+type command struct {
+	name             string
+	dryRun           bool
+	lockTimeout      time.Duration
+	statementTimeout time.Duration
+	lockWait         time.Duration
+}
+
+func parseArgs(args []string) (command, error) {
+	cmd := command{name: "all"}
+	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
+		cmd.name = args[0]
+		args = args[1:]
+	}
+
+	flags := flag.NewFlagSet("migrate", flag.ContinueOnError)
+	flags.SetOutput(io.Discard)
+	flags.BoolVar(&cmd.dryRun, "dry-run", false, "print what would happen without writing")
+	flags.DurationVar(&cmd.lockTimeout, "lock-timeout", 0, "max wait for a table lock")
+	flags.DurationVar(&cmd.statementTimeout, "statement-timeout", 0, "max duration of one statement")
+	flags.DurationVar(&cmd.lockWait, "lock-wait", 0, "max wait for the migration advisory lock")
+
+	if err := flags.Parse(args); err != nil {
+		return cmd, fmt.Errorf("%v\n\n%s", err, usage)
+	}
+	if flags.NArg() > 0 {
+		return cmd, fmt.Errorf("unexpected argument %q\n\n%s", flags.Arg(0), usage)
+	}
+
+	switch cmd.name {
+	case "all", "status", "schema", "seed":
+	default:
+		return cmd, fmt.Errorf("unknown command %q\n\n%s", cmd.name, usage)
+	}
+	return cmd, nil
+}
+
+func run(args []string) error {
+	cmd, err := parseArgs(args)
+	if err != nil {
+		return err
+	}
+
 	_ = godotenv.Load(".env", "backend/.env")
 
 	cfg, err := config.Load()
@@ -51,40 +125,193 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	applied, err := migrate.Run(ctx, migrate.Options{
-		FS:     migrations.FS,
-		DSN:    cfg.Database.MigrateDSN(),
-		Prefix: cfg.Database.TablePrefix,
-		Log:    log,
-	})
+	opts := migrate.Options{
+		FS:               migrations.FS,
+		DSN:              cfg.Database.MigrateDSN(),
+		Prefix:           cfg.Database.TablePrefix,
+		Log:              log,
+		LockTimeout:      cmd.lockTimeout,
+		StatementTimeout: cmd.statementTimeout,
+		LockWait:         cmd.lockWait,
+	}
+
+	// 引导数据与 seeder 用同一个短连接池：Job 只开 2 条连接，跑完即退。
+	openDB := func() (repository.Base, func(), error) {
+		dbOpts := cfg.Database.Options()
+		// Job 内不只跑 DDL，也跑数据填充：沿用迁移连接串（无 statement_timeout，
+		// 会话标签带 -migrate），避免大表回填被应用查询的 5s 上限截断。
+		dbOpts.DSN = cfg.Database.MigrateDSN()
+		dbOpts.MaxOpenConns = 2
+		dbOpts.MaxIdleConns = 1
+		dbOpts.Logger = log
+
+		db, err := postgres.Open(ctx, dbOpts)
+		if err != nil {
+			return repository.Base{}, nil, fmt.Errorf("connect postgres: %w", err)
+		}
+		closeDB := func() {
+			if closeErr := postgres.Close(db); closeErr != nil {
+				log.Error("close postgres", "error", closeErr)
+			}
+		}
+		return repository.NewBase(db), closeDB, nil
+	}
+
+	switch cmd.name {
+	case "status":
+		return printStatus(ctx, opts)
+
+	case "schema":
+		return runSchema(ctx, opts, cmd.dryRun, log)
+
+	case "seed":
+		if cmd.dryRun {
+			printSeeders()
+			return nil
+		}
+		if len(seed.All) == 0 {
+			log.Info("no seeders registered; skipping")
+			return nil
+		}
+		base, closeDB, err := openDB()
+		if err != nil {
+			return err
+		}
+		defer closeDB()
+		if err := runSeeders(ctx, base, log); err != nil {
+			return err
+		}
+		log.Info("migrate seed finished", "table_prefix", cfg.Database.TablePrefix)
+		return nil
+
+	default:
+		if cmd.dryRun {
+			if err := printStatus(ctx, opts); err != nil {
+				return err
+			}
+			printSeeders()
+			fmt.Println("bootstrap: skipped (dry run)")
+			return nil
+		}
+		if err := runSchema(ctx, opts, false, log); err != nil {
+			return err
+		}
+		base, closeDB, err := openDB()
+		if err != nil {
+			return err
+		}
+		defer closeDB()
+		if err := runSeeders(ctx, base, log); err != nil {
+			return err
+		}
+		if err := runBootstrap(ctx, base, cfg, log); err != nil {
+			return err
+		}
+		log.Info("migrate job finished", "table_prefix", cfg.Database.TablePrefix)
+		return nil
+	}
+}
+
+// printStatus 把只读比对结果打印到 stdout；它不经过 slog，方便人工直接读。
+func printStatus(ctx context.Context, opts migrate.Options) error {
+	state, err := migrate.Status(ctx, opts)
+	if err != nil {
+		return err
+	}
+
+	fmt.Printf("table:    %s\n", state.Table)
+	if state.TableExists {
+		fmt.Println("exists:   true")
+	} else {
+		fmt.Println("exists:   false (created by the first run)")
+	}
+	fmt.Printf("applied:  %d\n", len(state.Applied))
+	if len(state.Applied) > 0 {
+		latest := state.Applied[len(state.Applied)-1]
+		fmt.Printf("latest:   %s (%s)\n", latest.Name, latest.AppliedAt.Format(time.RFC3339))
+	}
+	fmt.Printf("pending:  %d\n", len(state.Pending))
+	for _, name := range state.Pending {
+		fmt.Printf("  + %s\n", name)
+	}
+	if len(state.Modified) > 0 {
+		fmt.Printf("modified: %d\n", len(state.Modified))
+		for _, row := range state.Modified {
+			fmt.Printf("  ! %s (recorded %s, current %s)\n", row.Name, shorten(row.Recorded), shorten(row.Current))
+		}
+	}
+	if len(state.Missing) > 0 {
+		fmt.Printf("missing:  %d (applied but not present locally)\n", len(state.Missing))
+		for _, name := range state.Missing {
+			fmt.Printf("  ? %s\n", name)
+		}
+	}
+
+	switch {
+	case state.UpToDate():
+		fmt.Println("schema is up to date")
+	case state.NeedsAttention():
+		fmt.Println("schema needs attention: add a new migration instead of editing an applied one")
+	default:
+		fmt.Println("schema has pending migrations")
+	}
+	return nil
+}
+
+func runSchema(ctx context.Context, opts migrate.Options, dryRun bool, log *slog.Logger) error {
+	if dryRun {
+		state, err := migrate.Status(ctx, opts)
+		if err != nil {
+			return err
+		}
+		if state.NeedsAttention() {
+			return fmt.Errorf("schema needs attention (%d modified, %d missing); run `migrate status`",
+				len(state.Modified), len(state.Missing))
+		}
+		fmt.Printf("would apply %d migration(s)\n", len(state.Pending))
+		for _, name := range state.Pending {
+			fmt.Printf("  + %s\n", name)
+		}
+		return nil
+	}
+
+	applied, err := migrate.Run(ctx, opts)
 	if err != nil {
 		return fmt.Errorf("apply migrations: %w", err)
 	}
-	log.Info("migrations up to date", "applied", applied, "table_prefix", cfg.Database.TablePrefix)
+	log.Info("schema up to date", "applied", applied, "table_prefix", opts.Prefix)
+	return nil
+}
 
-	// 引导数据：Job 只开 2 条连接，跑完即退，运行期不占任何连接。
-	// 表结构已由上面的迁移建好，这里复用应用连接串执行 DML。
-	dbOpts := cfg.Database.Options()
-	dbOpts.MaxOpenConns = 2
-	dbOpts.MaxIdleConns = 1
-	dbOpts.Logger = log
-
-	db, err := postgres.Open(ctx, dbOpts)
-	if err != nil {
-		return fmt.Errorf("connect postgres: %w", err)
+func runSeeders(ctx context.Context, base repository.Base, log *slog.Logger) error {
+	if len(seed.All) == 0 {
+		log.Info("no seeders registered; skipping")
+		return nil
 	}
-	defer func() {
-		if closeErr := postgres.Close(db); closeErr != nil {
-			log.Error("close postgres", "error", closeErr)
-		}
-	}()
+	applied, err := seed.Run(ctx, base, seed.All, log)
+	if err != nil {
+		return fmt.Errorf("seed: %w", err)
+	}
+	log.Info("seeders applied", "count", applied)
+	return nil
+}
 
-	base := repository.NewBase(db)
+func printSeeders() {
+	if len(seed.All) == 0 {
+		fmt.Println("seed:     none registered")
+		return
+	}
+	fmt.Printf("seed:     %d seeder(s)\n", len(seed.All))
+	for _, seeder := range seed.All {
+		fmt.Printf("  ~ %s\n", seeder.Name)
+	}
+}
+
+func runBootstrap(ctx context.Context, base repository.Base, cfg *config.Config, log *slog.Logger) error {
 	hasher := password.NewHasher(password.Options{
 		Cost:      cfg.Security.BcryptCost,
 		MinLength: cfg.Security.PasswordMinLength,
 	})
-
 	if err := bootstrap.Run(ctx, bootstrap.Deps{
 		Users:  repository.NewUserRepository(base),
 		Roles:  repository.NewRoleRepository(base),
@@ -94,7 +321,12 @@ func run() error {
 	}); err != nil {
 		return fmt.Errorf("bootstrap: %w", err)
 	}
-
-	log.Info("migrate job finished", "table_prefix", cfg.Database.TablePrefix)
 	return nil
+}
+
+func shorten(checksum string) string {
+	if len(checksum) <= 12 {
+		return checksum
+	}
+	return checksum[:12]
 }

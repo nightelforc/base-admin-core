@@ -28,6 +28,10 @@ backend-run: ## 启动后端服务（读取 backend/.env）
 backend-migrate: ## 执行数据库迁移与首个管理员初始化（Job 中调用）
 	cd $(BACKEND_DIR) && go run ./cmd/migrate
 
+.PHONY: backend-migrate-status
+backend-migrate-status: ## 查看迁移状态（只读，不写库）
+	cd $(BACKEND_DIR) && go run ./cmd/migrate status
+
 .PHONY: backend-build
 backend-build: ## 编译后端二进制到 backend/bin（server + migrate Job）
 	cd $(BACKEND_DIR) && go build -trimpath -ldflags "-s -w" -o bin/server ./cmd/server
