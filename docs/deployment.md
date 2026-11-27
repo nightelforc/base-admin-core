@@ -18,7 +18,7 @@ pnpm build          # 产物：frontend/apps/web/dist
 
 > 后端二进制不包含业务配置。全量配置在 `backend/config.yaml`，部署时需与二进制一起提供
 > （或用 `CONFIG_FILE` 指向它）；环境变量只用于覆盖需要按环境变化的项和注入密钥。
-> SQL 迁移与 `migrations/*.sql` 已用 `go:embed` 编进二进制，部署时无需额外拷贝。
+> SQL 迁移已在 `backend/database/` 用 `go:embed` 编进二进制，部署时无需额外拷贝。
 
 ## 2. 运行后端
 
@@ -162,9 +162,9 @@ Kubernetes 清单见 [`backend/deploy/k8s/configmap.yaml`](../backend/deploy/k8s
 
 ## 6. 升级流程
 
-1. 新增迁移文件 `backend/migrations/000N_xxx.sql`，使用 `{{prefix}}` 占位符；**不要修改已应用的旧文件**（checksum 校验会拒绝）。
+1. 新增迁移文件 `backend/database/000N_xxx.sql`，使用 `{{prefix}}` 占位符；**不要修改已应用的旧文件**（checksum 校验会拒绝）。
 2. 发布前先备份数据库（见下）。
-3. 部署新二进制 → 运行 migrate Job（迁移 + 引导管理员）→ 重启服务。
+3. 部署新二进制 → 运行 migrate Job（迁移 + seed + 引导管理员）→ 重启服务。
 4. 回滚时使用旧二进制；若新迁移做了不兼容变更，按迁移文件中的注释手工回滚（建议采用"先加列/后删列"的兼容式演进）。
 
 > 升级注意：本版本移除了 `database.migrate` / `DB_MIGRATE`。配置使用严格解析，升级前请删除 `config.yaml` 中的 `database.migrate` 键，并移除部署清单里的 `DB_MIGRATE` 环境变量；否则会因未知字段拒绝启动。

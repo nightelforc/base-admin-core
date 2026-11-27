@@ -31,7 +31,7 @@ base-admin-core/
 ├── backend/                     Go 服务
 │   ├── cmd/
 │   │   ├── server/              启动 HTTP 服务（不执行迁移）
-│   │   └── migrate/             执行迁移与首个管理员初始化（Job 入口）
+│   │   └── migrate/             迁移、数据填充与首个管理员初始化（Job 入口）
 │   ├── internal/                 应用私有代码（Go 编译期禁止外部 import）
 │   │   ├── bootstrap/           首个管理员初始化（由 migrate Job 调用）
 │   │   ├── config/              config.yaml 加载、环境变量覆盖与启动校验
@@ -39,6 +39,7 @@ base-admin-core/
 │   │   ├── middleware/          请求 ID / 访问日志 / 恢复 / CORS / 认证 / 鉴权 / 操作日志
 │   │   ├── model/               GORM 模型与常量
 │   │   ├── repository/          数据访问层（仅此层出现 SQL）
+│   │   ├── seeders/             基线数据注册表（RBAC 定稿后加入 seeder）
 │   │   ├── server/              路由注册与优雅退出
 │   │   ├── service/             业务逻辑层
 │   │   └── throttle/            登录失败限流（应用策略，因此不前移到 pkg）
@@ -51,8 +52,9 @@ base-admin-core/
 │   │   ├── postgres/            PostgreSQL / GORM 连接与连接池
 │   │   ├── redis/               Redis 客户端
 │   │   ├── response/            统一响应封装与参数绑定
+│   │   ├── seed/                可重复数据填充执行器（事务 + 记账）
 │   │   └── session/             Redis 会话存取
-│   ├── migrations/              带 {{prefix}} 占位符的 SQL 迁移
+│   ├── database/                内嵌 SQL 迁移脚本（package database）
 │   ├── deploy/                  后端部署清单
 │   │   └── k8s/                 ConfigMap / Secret（envFrom 覆盖 config.yaml）
 │   ├── config.yaml              全量配置（L1/L2/L3 分级，含默认值）
@@ -71,7 +73,7 @@ base-admin-core/
 ```bash
 cd backend
 cp .env.example .env      # 可选：覆盖数据库口令、Redis 口令、JWT_SECRET 等
-go run ./cmd/migrate      # 建表 + 初始化角色/菜单 + 首个管理员（可重复执行）
+go run ./cmd/migrate      # 建表 + seed + 首个管理员（可重复执行）
 go run ./cmd/server       # 默认监听 :8080，不再执行迁移
 ```
 

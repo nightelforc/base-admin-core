@@ -3,6 +3,9 @@
 `cmd/migrate` 是唯一执行 DDL 与引导数据的入口，供集群 Job 在服务启动前调用，
 也可以在本地直接用 `go run` 运行。`cmd/server` 永远不建表、不跑 AutoMigrate。
 
+SQL 放在 `backend/database/`（`package database` 用 `go:embed` 导出 `FS`），
+执行器在 `pkg/migrate`，seed 执行器在 `pkg/seed`、注册表在 `internal/seeders`。
+
 ## 一条命令
 
 ```bash
@@ -30,7 +33,7 @@ make backend-migrate-status  # 等同于 go run ./cmd/migrate status
 
 ## 文件约定
 
-迁移文件放在 `backend/migrations/`，由 `//go:embed *.sql` 打进二进制。
+迁移文件放在 `backend/database/`，由 `//go:embed *.sql` 打进二进制。
 
 - 命名 `NNNN_snake_case.sql`：四位编号严格递增、不复用；编号允许有空洞（如
   `0001`、`0005`），但不允许两个文件同号。
@@ -70,12 +73,19 @@ make backend-migrate-status  # 等同于 go run ./cmd/migrate status
 
 ## 与 seed 的分工
 
-- 结构变更走迁移：一次性、不可变、带 checksum。
-- 基线数据与需要随代码演进的数据走 `internal/seed`：每次部署都跑，按业务自然
-  键 upsert，幂等，不覆盖运营手工修改过的字段。
-- 目前 `seed.All` 为空（Stage 3 才填入角色/菜单/权限）；默认流程仍会调用它，
-  空表只记一行日志。`0002_seed_rbac.sql` 暂时保留，等 RBAC 模型定稿后把角色
-  搬到 seeder、菜单/授权随之重写。
+- 结构变更走迁移：一次性、不可变、带 checksum，文件在 `backend/database/`。
+- 基线数据与需要随代码演进的数据走 seeder：每次部署都跑，按业务自然键幂等
+  写入，不覆盖运营手工修改过的字段。执行器在 `pkg/seed`，数据注册在
+  `internal/seeders`（`var All []seed.Seeder`）。
+- 目前 `seeders.All` 为空：角色、菜单、授权等 RBAC 内容要等权限模型定稿后再注册，
+  顺序按依赖（roles → menus → grants）。框架本身已就绪，注册即生效。
+- 每个 seeder 一个事务，成功后在同一个事务里写 `seed_runs`（`applied_at`、
+  `duration_ms`）；`migrate status` 会展示已跑、未跑、以及已从代码移除
+  （stale）的 seeder。
+- 种子数据回归后继续用固定 ID，并把序列推到
+  `GREATEST(MAX(id), 1000/10000)`，后续通过接口创建的行不会撞号。
+- `ON CONFLICT DO NOTHING` 保证运营改过的内置行不被覆盖；代价是软删除的内置
+  行不会自动复活，依赖它的步骤会明确报错。
 
 ## 在 Job 中使用
 
@@ -104,7 +114,6 @@ activeDeadlineSeconds: 600
 
 ## 还没做
 
-- Stage 3：`internal/seed` 填入角色等 seeder，拆分 `0002`；
 - Stage 4：Job 清单、`make db-reset` 等本地一键流程；
 - 可选：`cmd/server` 启动时调用 `migrate.Status` 做只读自检；
-- Stage 5：按 RBAC 模型重写 `0001` / `0002`。
+- Stage 5：按 RBAC 模型重写 `0001` / `0002`（含菜单 seeder）。

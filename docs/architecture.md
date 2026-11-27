@@ -25,11 +25,12 @@ handler ──► service ──► repository ──► GORM ──► PostgreS
 | `handler` | 绑定/校验参数、调用 service、写响应 | 写业务规则、直接访问 gorm |
 | `service` | 业务规则、事务边界、跨仓储编排 | 出现 `gin.Context`、拼 SQL |
 | `repository` | 数据访问，唯一出现 SQL 的层 | 返回 HTTP 语义、依赖 service |
-| `pkg` | 无业务语义的可复用基础设施，按**依赖本体**命名（`postgres`、`redis`、`jwt`、`password`、`session`、`logger`、`apperr`、`response`、`migrate`） | 依赖 `internal/`、出现业务规则 |
+| `pkg` | 无业务语义的可复用基础设施，按**依赖本体**命名（`postgres`、`redis`、`jwt`、`password`、`session`、`logger`、`apperr`、`response`、`migrate`、`seed`） | 依赖 `internal/`、出现业务规则 |
 
 `internal/` 是应用私有代码（Go 编译期禁止外部模块 import），`pkg/` 是与业务无关、可被其他项目直接 import 的基础设施。
+`backend/database/` 只放内嵌的 SQL 迁移脚本（`package database` 导出 `FS`），不含逻辑：执行器在 `pkg/migrate`，seed 执行器在 `pkg/seed`、注册表在 `internal/seeders`，都不绑定这个目录。
 `pkg/*` 一律通过 `Options` 结构体接收配置，不 import `internal/config`；由 `cmd/server`、`cmd/migrate` 负责把配置翻译成 `Options`。
-迁移文件的 `fs.FS` 也由调用方注入（`migrations.FS`），因此 `pkg/migrate` 不绑定本项目的 SQL 目录；`pkg/postgres` 的表前缀同样由 `Options.TablePrefix` 注入。
+`pkg/postgres` 的表前缀由 `Options.TablePrefix` 注入；`pkg/migrate` 的脚本由 `database.FS` 注入；`pkg/seed` 的表名由调用方传入的 `repository.Base.Table` 解析，因此不依赖 `internal/`。
 
 pkg 子包按「用哪个依赖就报哪个依赖的名字」命名：`pkg/redis` 而不是 `pkg/cache`，`pkg/postgres` 而不是 `pkg/database`，`pkg/jwt` / `pkg/password` 而不是笼统的 `pkg/security`，所以读 import 就能看出连的是谁。
 登录限流 `internal/throttle` 刻意留在 `internal/`：它编码的是本项目的账号锁定策略，不是可复用基础设施。
@@ -92,30 +93,29 @@ pkg 子包按「用哪个依赖就报哪个依赖的名字」命名：`pkg/redis
 ## 3. 表前缀与迁移
 
 - 表前缀通过 GORM `NamingStrategy{TablePrefix}` 生效，**模型不实现 `TableName()`**（实现后会绕过前缀）。
-- 需要在原生 SQL 中引用表名时，统一走 `repository.Base.Tables()`，由 `stmt.Parse(&model.X{})` 解析出真实表名。
-- 迁移文件是带 `{{prefix}}` 占位符的普通 SQL（`backend/migrations/*.sql`），由 `pkg/migrate` 执行：
+- 需要在原生 SQL 中引用表名时，统一走 `repository.Base.Tables()` 或 `Base.Table("roles")`，由 `stmt.Parse(&model.X{})` 解析出真实表名。
+- 迁移文件是带 `{{prefix}}` 占位符的普通 SQL（`backend/database/*.sql`），由 `pkg/migrate` 执行：
   1. 以 `QueryExecModeSimpleProtocol` 连接（支持单文件多语句）；
   2. 对 `{{prefix}}` 做白名单校验后替换（不做字符串插值拼表名的其它形式）；
-  3. 先取 `pg_advisory_lock(hashtextextended(<schema_migrations 表名>, 0))`，避免多实例并发迁移；
+  3. 以 `pg_try_advisory_lock` 重试取锁（带等待上限），会话内设置 `lock_timeout` / `statement_timeout`；
   4. 按文件名排序，每个文件一个事务，成功后记录 `filename / checksum / applied_at / duration_ms`；
   5. 若已应用文件的 checksum 变化则直接报错，要求新增迁移而不是改历史文件。
 
 因此：**修改表结构请新增 `0003_xxx.sql`，不要改已发布的文件。**
 
-`0001_init.sql` 建表，`0002_seed_rbac.sql` 初始化角色、菜单与授权（固定 ID + `ON CONFLICT DO NOTHING`，可重复执行）。
+`0001_init.sql` 建账号与审计日志表，`0002_seed_runs.sql` 建 seed 记账表。RBAC 表（角色、菜单、授权）等权限模型定稿后以新迁移加入；`internal/seeders` 目前注册表为空，模型定稿后再按依赖顺序注册。
 
 数据表（均带前缀）：
 
 | 表 | 说明 |
 | --- | --- |
 | `users` | 用户，用户名唯一（`deleted_at IS NULL` 的部分唯一索引），软删除 |
-| `roles` | 角色，`code` 唯一，`built_in` 标记内置角色 |
-| `menus` | 菜单/按钮，树形（`parent_id`），`type` = catalog / menu / button / embedded / link |
-| `user_roles` | 用户-角色关联 |
-| `role_menus` | 角色-菜单关联 |
 | `login_logs` | 登录日志（成功与失败都记） |
 | `operation_logs` | 写操作审计日志 |
 | `schema_migrations` | 迁移记录（由迁移器创建） |
+| `seed_runs` | seed 记账（每个 seeder 最近一次成功执行） |
+
+RBAC 相关表（角色、菜单、关联表）在权限模型定稿后加入。
 
 ## 4. 认证与会话
 

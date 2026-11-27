@@ -32,11 +32,12 @@ import (
 	"github.com/nightelforc/base-admin-core/backend/internal/bootstrap"
 	"github.com/nightelforc/base-admin-core/backend/internal/config"
 	"github.com/nightelforc/base-admin-core/backend/internal/repository"
-	"github.com/nightelforc/base-admin-core/backend/internal/seed"
+	"github.com/nightelforc/base-admin-core/backend/internal/seeders"
 	"github.com/nightelforc/base-admin-core/backend/pkg/logger"
 	"github.com/nightelforc/base-admin-core/backend/pkg/migrate"
 	"github.com/nightelforc/base-admin-core/backend/pkg/password"
 	"github.com/nightelforc/base-admin-core/backend/pkg/postgres"
+	"github.com/nightelforc/base-admin-core/backend/pkg/seed"
 )
 
 const usage = `usage: migrate [status|schema|seed] [flags]
@@ -178,7 +179,7 @@ func run(args []string) error {
 			printSeeders()
 			return nil
 		}
-		if len(seed.All) == 0 {
+		if len(seeders.All) == 0 {
 			log.Info("no seeders registered; skipping")
 			return nil
 		}
@@ -276,7 +277,7 @@ func printStatus(ctx context.Context, opts migrate.Options) error {
 
 // printSeedStatus 展示种子记账：已跑过哪些、还剩哪些未跑、哪些已从代码移除。
 func printSeedStatus(ctx context.Context, base repository.Base) error {
-	state, err := seed.Status(ctx, base)
+	state, err := seed.Status(ctx, seed.Options{DB: base.DB(ctx), Table: base.Table})
 	if err != nil {
 		return fmt.Errorf("seed status: %w", err)
 	}
@@ -294,7 +295,7 @@ func printSeedStatus(ctx context.Context, base repository.Base) error {
 	for _, run := range state.Runs {
 		fmt.Printf("  ok %-8s %s (%dms)\n", run.Name, run.AppliedAt.Format(time.RFC3339), run.DurationMS)
 	}
-	for _, seeder := range seed.All {
+	for _, seeder := range seeders.All {
 		if _, ok := ran[seeder.Name]; ok {
 			delete(ran, seeder.Name)
 			continue
@@ -339,25 +340,25 @@ func runSchema(ctx context.Context, opts migrate.Options, dryRun bool, log *slog
 }
 
 func runSeeders(ctx context.Context, base repository.Base, log *slog.Logger) error {
-	if len(seed.All) == 0 {
+	if len(seeders.All) == 0 {
 		log.Info("no seeders registered; skipping")
 		return nil
 	}
-	applied, err := seed.Run(ctx, base, seed.All, log)
+	results, err := seed.Run(ctx, seed.Options{DB: base.DB(ctx), Table: base.Table, Log: log}, seeders.All)
 	if err != nil {
 		return fmt.Errorf("seed: %w", err)
 	}
-	log.Info("seeders applied", "count", applied)
+	log.Info("seeders applied", "count", len(results))
 	return nil
 }
 
 func printSeeders() {
-	if len(seed.All) == 0 {
+	if len(seeders.All) == 0 {
 		fmt.Println("seed:     none registered")
 		return
 	}
-	fmt.Printf("seed:     %d seeder(s)\n", len(seed.All))
-	for _, seeder := range seed.All {
+	fmt.Printf("seed:     %d seeder(s)\n", len(seeders.All))
+	for _, seeder := range seeders.All {
 		fmt.Printf("  ~ %s\n", seeder.Name)
 	}
 }
