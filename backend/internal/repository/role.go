@@ -44,6 +44,16 @@ func (r *RoleRepository) FindByCode(ctx context.Context, code string) (*model.Ro
 	return &role, nil
 }
 
+// TableExists reports whether the roles table exists yet. Bootstrap uses it to
+// tolerate a database whose RBAC migrations have not run.
+func (r *RoleRepository) TableExists(ctx context.Context) (bool, error) {
+	var name *string
+	if err := r.DB(ctx).Raw("SELECT to_regclass(?)::text", r.Tables().roles).Row().Scan(&name); err != nil {
+		return false, apperr.ErrInternal.Wrap(err)
+	}
+	return name != nil, nil
+}
+
 // ExistsByCode reports whether the code is taken, ignoring excludeID.
 func (r *RoleRepository) ExistsByCode(ctx context.Context, code string, excludeID int64) (bool, error) {
 	q := r.DB(ctx).Model(&model.Role{}).Where("code = ?", code)

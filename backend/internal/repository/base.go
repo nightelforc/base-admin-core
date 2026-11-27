@@ -9,6 +9,7 @@ import (
 	"fmt"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/schema"
 
 	"github.com/nightelforc/base-admin-core/backend/internal/model"
 	"github.com/nightelforc/base-admin-core/backend/pkg/apperr"
@@ -31,6 +32,7 @@ type tableNames struct {
 type Base struct {
 	db     *gorm.DB
 	tables tableNames
+	prefix string
 }
 
 // NewBase builds the repository base, resolving prefixed table names from the
@@ -52,12 +54,16 @@ func NewBase(db *gorm.DB) Base {
 	assign(&tables.loginLogs, &model.LoginLog{})
 	assign(&tables.operationLogs, &model.OperationLog{})
 
-	return Base{db: db, tables: tables}
+	prefix := ""
+	if strategy, ok := db.Config.NamingStrategy.(schema.NamingStrategy); ok {
+		prefix = strategy.TablePrefix
+	}
+	return Base{db: db, tables: tables, prefix: prefix}
 }
 
 // WithTx returns a copy of the base bound to a transaction.
 func (b Base) WithTx(tx *gorm.DB) Base {
-	return Base{db: tx, tables: b.tables}
+	return Base{db: tx, tables: b.tables, prefix: b.prefix}
 }
 
 // Transaction runs fn inside a database transaction, rolling back on error.
@@ -73,6 +79,10 @@ func (b Base) DB(ctx context.Context) *gorm.DB { return b.db.WithContext(ctx) }
 // Tables exposes the resolved table names to sub-packages of repository.
 func (b Base) Tables() tableNames { return b.tables }
 
+// Table prefixes an application table that has no model, such as the seed
+// bookkeeping table, using the same strategy as the modelled tables.
+func (b Base) Table(name string) string { return b.prefix + name }
+
 // translate converts GORM errors into application errors.
 func translate(err error, notFound *apperr.Error) error {
 	if err == nil {
@@ -87,19 +97,22 @@ func translate(err error, notFound *apperr.Error) error {
 	return apperr.ErrInternal.Wrap(err)
 }
 
-// isUniqueViolation reports whether err is a PostgreSQL unique-constraint
-// violation (SQLSTATE 23505).
-func isUniqueViolation(err error) bool {
+// hasSQLState reports whether err carries the given PostgreSQL SQLSTATE.
+func hasSQLState(err error, code string) bool {
 	if err == nil {
 		return false
 	}
 	type sqlState interface{ SQLState() string }
 	var state sqlState
 	if errors.As(err, &state) {
-		return state.SQLState() == "23505"
+		return state.SQLState() == code
 	}
 	return false
 }
+
+// isUniqueViolation reports whether err is a PostgreSQL unique-constraint
+// violation (SQLSTATE 23505).
+func isUniqueViolation(err error) bool { return hasSQLState(err, "23505") }
 
 // Page is the pagination window understood by repositories.
 type Page struct {

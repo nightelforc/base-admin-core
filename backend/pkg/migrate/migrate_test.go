@@ -5,7 +5,7 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/nightelforc/base-admin-core/backend/migrations"
+	"github.com/nightelforc/base-admin-core/backend/database"
 )
 
 func TestRenderReplacesPlaceholder(t *testing.T) {
@@ -87,7 +87,7 @@ func TestLoadAcceptsEmptyPrefix(t *testing.T) {
 func TestEmbeddedMigrationsAreValid(t *testing.T) {
 	t.Parallel()
 
-	files, err := Load(migrations.FS, "base_")
+	files, err := Load(database.FS, "base_")
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)
 	}

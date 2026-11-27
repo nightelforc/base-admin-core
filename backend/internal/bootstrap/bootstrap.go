@@ -34,13 +34,26 @@ func Run(ctx context.Context, deps Deps) error {
 		return nil
 	}
 
-	role, err := deps.Roles.FindByCode(ctx, model.RoleCodeSuperAdmin)
+	var role *model.Role
+	ready, err := deps.Roles.TableExists(ctx)
 	if err != nil {
-		if apperr.Is(err, apperr.ErrRoleNotFound) {
-			deps.Log.Warn("bootstrap skipped: super_admin role is missing, run the seed migration first")
-			return nil
+		return fmt.Errorf("check rbac schema: %w", err)
+	}
+	if !ready {
+		// 权限模型还没落地：先保证管理员账号存在，角色表就绪后再补授权。
+		deps.Log.Warn("bootstrap: rbac schema is not ready; creating the admin account without a role",
+			"username", username)
+	} else {
+		role, err = deps.Roles.FindByCode(ctx, model.RoleCodeSuperAdmin)
+		switch {
+		case err == nil:
+		case apperr.Is(err, apperr.ErrRoleNotFound):
+			deps.Log.Warn("bootstrap: super_admin role is missing; creating the admin account without a role",
+				"username", username)
+			role = nil
+		default:
+			return fmt.Errorf("find super admin role: %w", err)
 		}
-		return fmt.Errorf("find super admin role: %w", err)
 	}
 
 	user, err := deps.Users.FindByUsername(ctx, username)
@@ -49,8 +62,10 @@ func Run(ctx context.Context, deps Deps) error {
 	}
 
 	if err == nil {
-		if err := deps.Users.EnsureRoleAssignment(ctx, user.ID, role.ID); err != nil {
-			return fmt.Errorf("grant super admin role to %s: %w", username, err)
+		if role != nil {
+			if err := deps.Users.EnsureRoleAssignment(ctx, user.ID, role.ID); err != nil {
+				return fmt.Errorf("grant super admin role to %s: %w", username, err)
+			}
 		}
 		deps.Log.Info("bootstrap admin already exists", "username", username, "user_id", user.ID)
 		return nil
@@ -88,8 +103,10 @@ func Run(ctx context.Context, deps Deps) error {
 	if err := deps.Users.Create(ctx, user); err != nil {
 		return fmt.Errorf("create bootstrap admin: %w", err)
 	}
-	if err := deps.Users.EnsureRoleAssignment(ctx, user.ID, role.ID); err != nil {
-		return fmt.Errorf("grant super admin role to %s: %w", username, err)
+	if role != nil {
+		if err := deps.Users.EnsureRoleAssignment(ctx, user.ID, role.ID); err != nil {
+			return fmt.Errorf("grant super admin role to %s: %w", username, err)
+		}
 	}
 
 	// A configured password is already known to the operator; only a generated

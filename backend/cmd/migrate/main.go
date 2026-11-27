@@ -21,17 +21,18 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"sort"
 	"strings"
 	"syscall"
 	"time"
 
 	"github.com/joho/godotenv"
 
+	"github.com/nightelforc/base-admin-core/backend/database"
 	"github.com/nightelforc/base-admin-core/backend/internal/bootstrap"
 	"github.com/nightelforc/base-admin-core/backend/internal/config"
 	"github.com/nightelforc/base-admin-core/backend/internal/repository"
 	"github.com/nightelforc/base-admin-core/backend/internal/seed"
-	"github.com/nightelforc/base-admin-core/backend/migrations"
 	"github.com/nightelforc/base-admin-core/backend/pkg/logger"
 	"github.com/nightelforc/base-admin-core/backend/pkg/migrate"
 	"github.com/nightelforc/base-admin-core/backend/pkg/password"
@@ -126,7 +127,7 @@ func run(args []string) error {
 	defer stop()
 
 	opts := migrate.Options{
-		FS:               migrations.FS,
+		FS:               database.FS,
 		DSN:              cfg.Database.MigrateDSN(),
 		Prefix:           cfg.Database.TablePrefix,
 		Log:              log,
@@ -159,7 +160,15 @@ func run(args []string) error {
 
 	switch cmd.name {
 	case "status":
-		return printStatus(ctx, opts)
+		if err := printStatus(ctx, opts); err != nil {
+			return err
+		}
+		base, closeDB, err := openDB()
+		if err != nil {
+			return err
+		}
+		defer closeDB()
+		return printSeedStatus(ctx, base)
 
 	case "schema":
 		return runSchema(ctx, opts, cmd.dryRun, log)
@@ -189,7 +198,14 @@ func run(args []string) error {
 			if err := printStatus(ctx, opts); err != nil {
 				return err
 			}
-			printSeeders()
+			base, closeDB, err := openDB()
+			if err != nil {
+				return err
+			}
+			defer closeDB()
+			if err := printSeedStatus(ctx, base); err != nil {
+				return err
+			}
 			fmt.Println("bootstrap: skipped (dry run)")
 			return nil
 		}
@@ -254,6 +270,45 @@ func printStatus(ctx context.Context, opts migrate.Options) error {
 		fmt.Println("schema needs attention: add a new migration instead of editing an applied one")
 	default:
 		fmt.Println("schema has pending migrations")
+	}
+	return nil
+}
+
+// printSeedStatus 展示种子记账：已跑过哪些、还剩哪些未跑、哪些已从代码移除。
+func printSeedStatus(ctx context.Context, base repository.Base) error {
+	state, err := seed.Status(ctx, base)
+	if err != nil {
+		return fmt.Errorf("seed status: %w", err)
+	}
+	if !state.TableExists {
+		fmt.Printf("seed:     table %s not created yet\n", state.Table)
+		return nil
+	}
+
+	ran := make(map[string]seed.RunRecord, len(state.Runs))
+	for _, run := range state.Runs {
+		ran[run.Name] = run
+	}
+
+	fmt.Printf("seed:     %s, %d run(s)\n", state.Table, len(state.Runs))
+	for _, run := range state.Runs {
+		fmt.Printf("  ok %-8s %s (%dms)\n", run.Name, run.AppliedAt.Format(time.RFC3339), run.DurationMS)
+	}
+	for _, seeder := range seed.All {
+		if _, ok := ran[seeder.Name]; ok {
+			delete(ran, seeder.Name)
+			continue
+		}
+		fmt.Printf("  .. %-8s pending\n", seeder.Name)
+	}
+
+	stale := make([]string, 0, len(ran))
+	for name := range ran {
+		stale = append(stale, name)
+	}
+	sort.Strings(stale)
+	for _, name := range stale {
+		fmt.Printf("  ?  %-8s stale (no longer registered)\n", name)
 	}
 	return nil
 }
