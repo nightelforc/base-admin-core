@@ -98,12 +98,15 @@ pkg 子包按「用哪个依赖就报哪个依赖的名字」命名：`pkg/redis
   1. 以 `QueryExecModeSimpleProtocol` 连接（支持单文件多语句）；
   2. 对 `{{prefix}}` 做白名单校验后替换（不做字符串插值拼表名的其它形式）；
   3. 以 `pg_try_advisory_lock` 重试取锁（带等待上限），会话内设置 `lock_timeout` / `statement_timeout`；
-  4. 按文件名排序，每个文件一个事务，成功后记录 `filename / checksum / applied_at / duration_ms`；
-  5. 若已应用文件的 checksum 变化则直接报错，要求新增迁移而不是改历史文件。
+  4. 先整体比对已应用文件的 checksum，任何一条不一致就退出，不应用任何 pending；
+  5. 按文件名排序，每个文件一个事务，成功后记录 `filename / checksum / applied_at / duration_ms`；
+  6. 已应用文件被改时直接报错，要求新增迁移而不是改历史文件。
 
 因此：**修改表结构请新增 `0003_xxx.sql`，不要改已发布的文件。**
 
 `0001_init.sql` 建账号与审计日志表，`0002_seed_runs.sql` 建 seed 记账表。RBAC 表（角色、菜单、授权）等权限模型定稿后以新迁移加入；`internal/seeders` 目前注册表为空，模型定稿后再按依赖顺序注册。
+
+`cmd/server` 不做启动自检：Job 与 server 是两个发布单元，**顺序由发布流程保证**——有 SQL 变更时先跑 Job 并等它成功，再滚动 Deployment；只发 schema 时迁移必须写成 expand 形态，让旧 server 在新 schema 上继续工作。判定能力仍以 `pkg/migrate.Check` 对外提供，命令是 `migrate check`（只读，未对齐退出 1）。本地重建用 `make backend-db-reset`（只删本前缀的表）。
 
 数据表（均带前缀）：
 

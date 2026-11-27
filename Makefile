@@ -32,6 +32,11 @@ backend-migrate: ## 执行数据库迁移与首个管理员初始化（Job 中�
 backend-migrate-status: ## 查看迁移状态（只读，不写库）
 	cd $(BACKEND_DIR) && go run ./cmd/migrate status
 
+.PHONY: backend-db-reset
+backend-db-reset: ## 删除本前缀的全部表并重新迁移（仅本地，数据不可恢复）
+	cd $(BACKEND_DIR) && go run ./cmd/migrate reset --yes
+	cd $(BACKEND_DIR) && go run ./cmd/migrate
+
 .PHONY: backend-build
 backend-build: ## 编译后端二进制到 backend/bin（server + migrate Job）
 	cd $(BACKEND_DIR) && go build -trimpath -ldflags "-s -w" -o bin/server ./cmd/server

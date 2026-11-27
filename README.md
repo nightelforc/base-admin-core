@@ -112,6 +112,8 @@ pnpm -F @vben/node-utils run stub
 
 ```bash
 make help                 # 查看全部命令
+make backend-migrate      # 建表 + seed + 首个管理员（可重复执行）
+make backend-db-reset     # 本地清库并重跑迁移（不可恢复）
 make backend-check        # gofmt + go vet + go test
 make frontend-typecheck   # vue-tsc 类型检查
 make check                # 前后端一起检查

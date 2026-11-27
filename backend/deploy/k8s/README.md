@@ -101,32 +101,19 @@ envsubst < backend/deploy/k8s/configmap.yaml | kubectl -n base-admin apply -f -
 
 ## 5. 迁移 Job（部署前执行）
 
-迁移与首个管理员由 `backend/cmd/migrate` 的二进制在 Job 中完成，必须在 Deployment 滚动前成功退出：
+迁移与首个管理员由 `backend/cmd/migrate` 的二进制在 Job 中完成，必须在 Deployment 滚动前成功退出。清单见 [`job-migrate.yaml`](job-migrate.yaml)，与 Deployment 使用同一镜像：
 
-```yaml
-apiVersion: batch/v1
-kind: Job
-metadata:
-  name: base-admin-migrate
-  namespace: base-admin
-spec:
-  backoffLimit: 1
-  ttlSecondsAfterFinished: 3600
-  template:
-    spec:
-      restartPolicy: Never
-      containers:
-        - name: migrate
-          image: base-admin-core/backend:latest   # 与 Deployment 使用同一镜像
-          command: ["/app/migrate"]               # 按镜像内实际路径调整
-          envFrom:
-            - configMapRef:
-                name: base-admin-backend-config
-            - secretRef:
-                name: base-admin-backend-secret
+```bash
+kubectl -n base-admin delete job base-admin-migrate --ignore-not-found
+envsubst < backend/deploy/k8s/job-migrate.yaml | kubectl -n base-admin apply -f -
+kubectl -n base-admin wait --for=condition=complete --timeout=600s job/base-admin-migrate
 ```
 
-流水线顺序：apply Job → `kubectl -n base-admin wait --for=condition=complete --timeout=600s job/base-admin-migrate` → 再滚动 Deployment。Job 期间只占 1 条数据库连接，运行期为 0；迁移持 advisory lock，重复执行安全。
+Job 名固定，已完成的 Job 不会因为再次 apply 而重跑，所以流水线必须先 `delete` 再 `apply`。`args: ["all"]` 表示 schema → seed → bootstrap；只想做其中一步时改成 `schema` / `seed`，想先检查冲突可以换成 `status`（只读，不写库）。
+
+流水线顺序：delete 旧 Job → apply 新 Job → wait 完成 → 再滚动 Deployment。Job 期间只占 1 条数据库连接，运行期为 0；迁移持 advisory lock，重复执行安全。
+
+服务本身不做启动自检，顺序由流水线保证。Job 和 server 可以分开发布，但**有 SQL 变更时 Job 必须在前**：只发 schema 时新迁移要写成 expand 形态（加表、加可空列），保证仍在运行的旧 server 不受影响；server 先行只允许在本次没有 SQL 变更时发生。需要判定时用 `migrate check`（只读，未对齐退出 1）。
 
 ## 6. 在 Deployment 中注入
 

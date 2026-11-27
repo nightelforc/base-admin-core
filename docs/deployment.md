@@ -70,7 +70,11 @@ CONFIG_FILE=/etc/base-admin/config.yaml /usr/local/bin/base-admin-migrate
 ```
 
 命令可重复执行（迁移有 checksum 与 advisory lock，bootstrap 幂等）；多副本部署时只运行一次。
-应用进程不再执行迁移，`DB_MIGRATE` 已移除。
+应用进程不执行迁移，也不做启动自检；**发布顺序由流水线保证**：本次有 SQL 变更时，先等
+Job 成功退出再启动/滚动服务。两者分开上线时同样是 Job 在前——只发 schema 时迁移要写成
+expand 形态（加表、加可空列），让旧服务在新 schema 上继续跑；服务先行的前提是本次没有 SQL 变更。
+
+本地重建时用 `make backend-db-reset`：删除本前缀的全部表后重新执行迁移（仅限本地，数据不可恢复）。
 
 ## 3. Nginx 反向代理
 

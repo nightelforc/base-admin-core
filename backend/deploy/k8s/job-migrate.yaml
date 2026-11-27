@@ -1,0 +1,47 @@
+# 迁移 Job：在任何新版本 Deployment 滚动前执行一次，成功后流水线才继续。
+#
+# 与 Deployment 使用同一镜像；入口是镜像内的 /app/migrate（按实际路径调整）。
+# Job 名称固定，重复 apply 不会重跑已完成的 Job，流水线需先删除旧 Job：
+#   kubectl -n base-admin delete job base-admin-migrate --ignore-not-found
+#
+# ${VAR} 的替换规则与 configmap.yaml 相同，见 README.md。
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: base-admin-migrate
+  namespace: base-admin
+  labels:
+    app.kubernetes.io/name: base-admin-core
+    app.kubernetes.io/component: migrate
+    app.kubernetes.io/part-of: base-admin
+spec:
+  # 迁移失败通常需要人处理（改文件、补迁移），重试不会自愈。
+  backoffLimit: 1
+  # 迁移 + 数据填充的硬上限；超时说明卡在锁或慢语句上。
+  activeDeadlineSeconds: 600
+  ttlSecondsAfterFinished: 3600
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: base-admin-core
+        app.kubernetes.io/component: migrate
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: migrate
+          image: base-admin-core/backend:latest   # 与 Deployment 使用同一镜像
+          command: ["/app/migrate"]
+          # all = schema → seed → bootstrap，与应用启动顺序一致。
+          args: ["all"]
+          envFrom:
+            - configMapRef:
+                name: base-admin-backend-config
+            - secretRef:
+                name: base-admin-backend-secret
+          resources:
+            requests:
+              cpu: 100m
+              memory: 64Mi
+            limits:
+              cpu: "1"
+              memory: 256Mi

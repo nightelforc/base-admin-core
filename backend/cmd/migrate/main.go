@@ -7,10 +7,12 @@
 //	migrate schema     只应用 schema
 //	migrate seed       只运行 seeder
 //	migrate status     只读比对本地迁移与数据库，不建表、不写库
+//	migrate check      部署前自检：未对齐则退出 1（只读，与 pkg/migrate.Check 同一逻辑）
+//	migrate reset      删除本前缀的全部表，用于本地重建（必须带 --yes）
 //
 // --dry-run 打印将要发生的事，不写数据库。应用进程（cmd/server）不执行迁移或
 // bootstrap：DDL 与引导数据只在 Job 中运行，因此运行期的连接池不会被迁移占用，
-// 也不会出现多副本并发迁移。
+// 也不会出现多副本并发迁移。服务本身不做启动自检，发布顺序由流水线保证。
 package main
 
 import (
@@ -40,16 +42,19 @@ import (
 	"github.com/nightelforc/base-admin-core/backend/pkg/seed"
 )
 
-const usage = `usage: migrate [status|schema|seed] [flags]
+const usage = `usage: migrate [status|check|schema|seed|reset] [flags]
 
 Commands:
   (none)   apply schema, run seeders, then bootstrap the first admin
   schema   apply schema migrations only
   seed     run registered seeders only
   status   print applied/pending/modified files without writing
+  check    verify the schema is up to date; exits 1 if it is not
+  reset    drop every table with the configured prefix (requires --yes)
 
 Flags:
   --dry-run              print what would happen without writing
+  --yes                  confirm the destructive reset command
   --lock-timeout         max wait for a table lock (default 3s; 0 uses the
                          default, a negative value disables the limit)
   --statement-timeout    max duration of one migration statement (default 5m;
@@ -67,6 +72,7 @@ func main() {
 type command struct {
 	name             string
 	dryRun           bool
+	yes              bool
 	lockTimeout      time.Duration
 	statementTimeout time.Duration
 	lockWait         time.Duration
@@ -82,6 +88,7 @@ func parseArgs(args []string) (command, error) {
 	flags := flag.NewFlagSet("migrate", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	flags.BoolVar(&cmd.dryRun, "dry-run", false, "print what would happen without writing")
+	flags.BoolVar(&cmd.yes, "yes", false, "confirm the destructive reset command")
 	flags.DurationVar(&cmd.lockTimeout, "lock-timeout", 0, "max wait for a table lock")
 	flags.DurationVar(&cmd.statementTimeout, "statement-timeout", 0, "max duration of one statement")
 	flags.DurationVar(&cmd.lockWait, "lock-wait", 0, "max wait for the migration advisory lock")
@@ -94,7 +101,7 @@ func parseArgs(args []string) (command, error) {
 	}
 
 	switch cmd.name {
-	case "all", "status", "schema", "seed":
+	case "all", "status", "check", "schema", "seed", "reset":
 	default:
 		return cmd, fmt.Errorf("unknown command %q\n\n%s", cmd.name, usage)
 	}
@@ -170,6 +177,34 @@ func run(args []string) error {
 		}
 		defer closeDB()
 		return printSeedStatus(ctx, base)
+
+	case "check":
+		// 与流水线把关共用 pkg/migrate.Check：这里只是把它暴露成命令，
+		// 供 Job 的 initContainer 或发布流水线在起服务前先探一次。
+		if err := migrate.Check(ctx, opts); err != nil {
+			return err
+		}
+		fmt.Println("schema is up to date")
+		return nil
+
+	case "reset":
+		// 破坏性操作必须显式确认；--dry-run 只列清单，不需要 --yes。
+		if !cmd.dryRun && !cmd.yes {
+			return fmt.Errorf("refusing to drop tables without --yes; preview with `migrate reset --dry-run`")
+		}
+		tables, err := migrate.Reset(ctx, opts, cmd.dryRun)
+		if err != nil {
+			return err
+		}
+		verb := "dropped"
+		if cmd.dryRun {
+			verb = "would drop"
+		}
+		fmt.Printf("%s %d table(s) with prefix %q\n", verb, len(tables), opts.Prefix)
+		for _, table := range tables {
+			fmt.Printf("  - %s\n", table)
+		}
+		return nil
 
 	case "schema":
 		return runSchema(ctx, opts, cmd.dryRun, log)
@@ -321,8 +356,7 @@ func runSchema(ctx context.Context, opts migrate.Options, dryRun bool, log *slog
 			return err
 		}
 		if state.NeedsAttention() {
-			return fmt.Errorf("schema needs attention (%d modified, %d missing); run `migrate status`",
-				len(state.Modified), len(state.Missing))
+			return fmt.Errorf("schema needs attention (%s); run `migrate status`", state.Summary())
 		}
 		fmt.Printf("would apply %d migration(s)\n", len(state.Pending))
 		for _, name := range state.Pending {

@@ -144,14 +144,20 @@ func Run(ctx context.Context, opts Options) (int, error) {
 		applied[row.Name] = row.Checksum
 	}
 
+	// 先整体校验，再开始应用：如果被改坏的是“排在待应用文件之后”的那条，
+	// 边循环边检查会让前面的 pending 已经提交、库前进了一半。这里失败则一条
+	// 都不执行。
+	for _, file := range files {
+		if checksum, ok := applied[file.Name]; ok && checksum != file.Checksum {
+			return 0, fmt.Errorf(
+				"migrate: %s was modified after being applied (recorded %s, current %s); add a new migration instead",
+				file.Name, short(checksum), short(file.Checksum))
+		}
+	}
+
 	pending := 0
 	for _, file := range files {
-		if checksum, ok := applied[file.Name]; ok {
-			if checksum != file.Checksum {
-				return pending, fmt.Errorf(
-					"migrate: %s was modified after being applied (recorded %s, current %s); add a new migration instead",
-					file.Name, short(checksum), short(file.Checksum))
-			}
+		if _, ok := applied[file.Name]; ok {
 			continue
 		}
 

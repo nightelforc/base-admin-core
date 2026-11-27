@@ -55,7 +55,7 @@ func (s State) NeedsAttention() bool {
 }
 
 // Status 只读比对本地迁移与数据库记账表，不建表、不加锁、不写任何数据。
-// 它用于 CLI 的 status/dry-run，以及将来 server 启动前的自检。
+// 它用于 CLI 的 status/dry-run，以及 `migrate check` 的判定基础。
 func Status(ctx context.Context, opts Options) (State, error) {
 	if err := opts.validate(); err != nil {
 		return State{}, err
