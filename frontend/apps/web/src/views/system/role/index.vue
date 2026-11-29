@@ -217,17 +217,23 @@ function toTreeOptions(list: SystemMenuApi.Menu[]): TreeOption[] {
   }));
 }
 
+/** 深度优先遍历菜单树，父节点先于子节点回调。 */
+function walkMenus(
+  nodes: SystemMenuApi.Menu[],
+  visit: (node: SystemMenuApi.Menu, parent?: SystemMenuApi.Menu) => void,
+  parent?: SystemMenuApi.Menu,
+): void {
+  for (const node of nodes) {
+    visit(node, parent);
+    walkMenus(node.children ?? [], visit, node);
+  }
+}
+
 const menuTreeOptions = computed<TreeOption[]>(() => toTreeOptions(menuTree.value));
 
 const menuIndex = computed(() => {
   const byID = new Map<number, SystemMenuApi.Menu>();
-  const walk = (nodes: SystemMenuApi.Menu[]) => {
-    for (const node of nodes) {
-      byID.set(node.id, node);
-      walk(node.children ?? []);
-    }
-  };
-  walk(menuTree.value);
+  walkMenus(menuTree.value, (node) => byID.set(node.id, node));
   return byID;
 });
 
@@ -245,10 +251,8 @@ const selectedNode = computed(() =>
 
 /** 勾选页面只代表“能进入”，动作权限必须单独勾按钮，因此这里不做级联。 */
 function collectSubtree(node: SystemMenuApi.Menu): number[] {
-  const ids = [node.id];
-  for (const child of node.children ?? []) {
-    ids.push(...collectSubtree(child));
-  }
+  const ids: number[] = [];
+  walkMenus([node], (item) => ids.push(item.id));
   return ids;
 }
 
@@ -271,15 +275,11 @@ function toggleSubtree(checked: boolean) {
 /** 保存时补齐祖先节点，否则子菜单没有父级挂载，登录后不会出现在路由里。 */
 function withAncestors(keys: number[]): number[] {
   const parentOf = new Map<number, number>();
-  const walk = (nodes: SystemMenuApi.Menu[]) => {
-    for (const node of nodes) {
-      for (const child of node.children ?? []) {
-        parentOf.set(child.id, node.id);
-      }
-      walk(node.children ?? []);
+  walkMenus(menuTree.value, (node, parent) => {
+    if (parent) {
+      parentOf.set(node.id, parent.id);
     }
-  };
-  walk(menuTree.value);
+  });
 
   const result = new Set(keys);
   for (const key of keys) {

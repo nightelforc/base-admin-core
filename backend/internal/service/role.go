@@ -225,18 +225,7 @@ func (s *RoleService) AssignMenus(ctx context.Context, actor Actor, id int64, me
 		return apperr.ErrProtectedRole.WithMessage("超级管理员角色默认拥有全部权限，无需分配")
 	}
 
-	unique := make([]int64, 0, len(menuIDs))
-	seen := make(map[int64]struct{}, len(menuIDs))
-	for _, menuID := range menuIDs {
-		if menuID <= 0 {
-			continue
-		}
-		if _, ok := seen[menuID]; ok {
-			continue
-		}
-		seen[menuID] = struct{}{}
-		unique = append(unique, menuID)
-	}
+	unique := uniqueIDs(menuIDs)
 
 	grantedCodes := make([]string, 0, len(unique))
 	if len(unique) > 0 {

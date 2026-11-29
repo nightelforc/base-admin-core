@@ -282,7 +282,7 @@ func (s *UserService) assertRoleGrant(ctx context.Context, actor Actor, userID i
 	if superRole, err := s.roles.FindByCode(ctx, model.RoleCodeSuperAdmin); err == nil {
 		superRoleID = superRole.ID
 	}
-	_, keepsSuper := requested[superRoleID]
+	_, wantsSuper := requested[superRoleID]
 
 	// Demoting the last enabled super administrator is never allowed, not even
 	// for another super administrator.
@@ -294,7 +294,7 @@ func (s *UserService) assertRoleGrant(ctx context.Context, actor Actor, userID i
 			return err
 		}
 	}
-	if userID > 0 && isSuper && !keepsSuper {
+	if userID > 0 && isSuper && !wantsSuper {
 		if err := s.assertSuperAdminSurvives(ctx, userID); err != nil {
 			return err
 		}
@@ -303,20 +303,15 @@ func (s *UserService) assertRoleGrant(ctx context.Context, actor Actor, userID i
 	if actor.SuperAdmin {
 		return nil
 	}
-	if (keepsSuper && !isSuper) || (!keepsSuper && isSuper) {
+	if wantsSuper != isSuper {
 		return apperr.ErrForbidden.WithMessage("只有超级管理员可以授予或回收超级管理员角色")
 	}
 
-	added := make([]int64, 0, len(requested))
+	codes := make([]string, 0, len(requested)*4)
 	for id := range requested {
 		if _, ok := current[id]; ok {
 			continue
 		}
-		added = append(added, id)
-	}
-
-	codes := make([]string, 0, len(added)*4)
-	for _, id := range added {
 		roleCodes, err := s.roles.PermissionCodesOfRole(ctx, id)
 		if err != nil {
 			return err
@@ -329,31 +324,10 @@ func (s *UserService) assertRoleGrant(ctx context.Context, actor Actor, userID i
 	return nil
 }
 
-func idSet(ids []int64) map[int64]struct{} {
-	set := make(map[int64]struct{}, len(ids))
-	for _, id := range ids {
-		if id > 0 {
-			set[id] = struct{}{}
-		}
-	}
-	return set
-}
-
 // assertRoles verifies the referenced roles exist; requireOne also rejects an
 // empty selection, which would leave the account without any access.
 func (s *UserService) assertRoles(ctx context.Context, roleIDs []int64, requireOne bool) error {
-	unique := make([]int64, 0, len(roleIDs))
-	seen := make(map[int64]struct{}, len(roleIDs))
-	for _, id := range roleIDs {
-		if id <= 0 {
-			continue
-		}
-		if _, ok := seen[id]; ok {
-			continue
-		}
-		seen[id] = struct{}{}
-		unique = append(unique, id)
-	}
+	unique := uniqueIDs(roleIDs)
 	if len(unique) == 0 {
 		if requireOne {
 			return apperr.ErrInvalidParams.WithMessage("请至少选择一个角色")
