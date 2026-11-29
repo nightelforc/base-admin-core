@@ -97,3 +97,17 @@ func actor(c *gin.Context) (*middleware.Principal, error) {
 	}
 	return principal, nil
 }
+
+// serviceActor converts the authenticated caller into the service-layer actor
+// used by authorisation-sensitive use cases.
+func serviceActor(c *gin.Context) (service.Actor, error) {
+	principal, err := actor(c)
+	if err != nil {
+		return service.Actor{}, err
+	}
+	return service.Actor{
+		UserID:      principal.UserID,
+		SuperAdmin:  principal.SuperAdmin,
+		Permissions: principal.Permissions,
+	}, nil
+}

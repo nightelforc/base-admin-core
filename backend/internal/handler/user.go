@@ -69,7 +69,13 @@ func (h *Handler) CreateUser(c *gin.Context) {
 		status = *request.Status
 	}
 
-	id, err := h.Users.Create(c.Request.Context(), service.CreateUserInput{
+	caller, err := serviceActor(c)
+	if err != nil {
+		response.Fail(c, err)
+		return
+	}
+
+	id, err := h.Users.Create(c.Request.Context(), caller, service.CreateUserInput{
 		Username: request.Username,
 		Password: request.Password,
 		Nickname: request.Nickname,
@@ -93,7 +99,7 @@ func (h *Handler) UpdateUser(c *gin.Context) {
 		response.Fail(c, err)
 		return
 	}
-	principal, err := actor(c)
+	caller, err := serviceActor(c)
 	if err != nil {
 		response.Fail(c, err)
 		return
@@ -110,7 +116,7 @@ func (h *Handler) UpdateUser(c *gin.Context) {
 		status = *request.Status
 	}
 
-	if err := h.Users.Update(c.Request.Context(), principal.UserID, id, service.UpdateUserInput{
+	if err := h.Users.Update(c.Request.Context(), caller, id, service.UpdateUserInput{
 		Nickname: request.Nickname,
 		Email:    request.Email,
 		Phone:    request.Phone,

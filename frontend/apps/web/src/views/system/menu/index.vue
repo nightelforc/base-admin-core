@@ -13,6 +13,7 @@ import { computed, h, onMounted, ref } from 'vue';
 import { Page } from '@vben/common-ui';
 
 import {
+  NAlert,
   NButton,
   NCard,
   NCheckbox,
@@ -142,6 +143,7 @@ const formRef = ref<FormInst | null>(null);
 const formVisible = ref(false);
 const submitting = ref(false);
 const isEdit = ref(false);
+const editingBuiltIn = ref(false);
 const form = ref<MenuFormState>(emptyForm());
 
 const parentOptions = computed(() => toParentOptions(tree.value, form.value.id));
@@ -162,6 +164,7 @@ const rules: FormRules = {
 
 function openCreate(parent?: SystemMenuApi.Menu) {
   isEdit.value = false;
+  editingBuiltIn.value = false;
   form.value = emptyForm();
   if (parent) {
     form.value.parentId = parent.id;
@@ -172,6 +175,7 @@ function openCreate(parent?: SystemMenuApi.Menu) {
 
 function openEdit(row: SystemMenuApi.Menu) {
   isEdit.value = true;
+  editingBuiltIn.value = row.builtIn;
   form.value = {
     affixTab: row.affixTab,
     component: row.component,
@@ -244,7 +248,24 @@ async function handleDelete(row: SystemMenuApi.Menu) {
 /* -------------------------------- 表格列 -------------------------------- */
 
 const columns: DataTableColumns<SystemMenuApi.Menu> = [
-  { key: 'title', title: '标题', minWidth: 200 },
+  {
+    key: 'title',
+    title: '标题',
+    minWidth: 200,
+    render: (row) =>
+      row.builtIn
+        ? h(
+            NSpace,
+            { align: 'center', size: 4 },
+            {
+              default: () => [
+                h('span', row.title),
+                h(NTag, { size: 'small', type: 'info' }, { default: () => '内置' }),
+              ],
+            },
+          )
+        : row.title,
+  },
   {
     key: 'type',
     title: '类型',
@@ -310,6 +331,7 @@ const columns: DataTableColumns<SystemMenuApi.Menu> = [
             h(
               NButton,
               {
+                disabled: row.builtIn,
                 size: 'small',
                 text: true,
                 type: 'error',
@@ -355,6 +377,14 @@ onMounted(loadData);
       preset="card"
       style="width: 620px"
     >
+      <NAlert
+        v-if="isEdit && editingBuiltIn"
+        :show-icon="false"
+        class="mb-3"
+        type="warning"
+      >
+        内置菜单的结构（类型、名称、上级、路径、组件、权限标识）由代码维护；这里只能调整标题、图标、排序、显示与缓存。
+      </NAlert>
       <NForm
         ref="formRef"
         :model="form"
@@ -366,12 +396,17 @@ onMounted(loadData);
           <NTreeSelect
             v-model:value="form.parentId"
             clearable
+            :disabled="isEdit && editingBuiltIn"
             :options="parentOptions"
             placeholder="不选表示顶级菜单"
           />
         </NFormItem>
         <NFormItem label="类型" path="type">
-          <NSelect v-model:value="form.type" :options="typeOptions" />
+          <NSelect
+            v-model:value="form.type"
+            :disabled="isEdit && editingBuiltIn"
+            :options="typeOptions"
+          />
         </NFormItem>
         <NFormItem label="标题" path="title">
           <NInput v-model:value="form.title" placeholder="显示在菜单/面包屑上的名称" />
@@ -379,15 +414,21 @@ onMounted(loadData);
         <NFormItem label="路由名称" path="name">
           <NInput
             v-model:value="form.name"
+            :disabled="isEdit && editingBuiltIn"
             placeholder="全局唯一的英文名称，例如 SystemUser"
           />
         </NFormItem>
         <NFormItem label="访问路径" path="path">
-          <NInput v-model:value="form.path" placeholder="以 / 开头，例如 /system/user" />
+          <NInput
+            v-model:value="form.path"
+            :disabled="isEdit && editingBuiltIn"
+            placeholder="以 / 开头，例如 /system/user"
+          />
         </NFormItem>
         <NFormItem label="页面组件" path="component">
           <NInput
             v-model:value="form.component"
+            :disabled="isEdit && editingBuiltIn"
             placeholder="相对 views 的路径，例如 /system/user/index"
           />
         </NFormItem>
@@ -395,11 +436,16 @@ onMounted(loadData);
           <NInput v-model:value="form.redirect" placeholder="选填，默认取第一个子菜单" />
         </NFormItem>
         <NFormItem label="外链地址" path="link">
-          <NInput v-model:value="form.link" placeholder="https://example.com" />
+          <NInput
+            v-model:value="form.link"
+            :disabled="isEdit && editingBuiltIn"
+            placeholder="https://example.com"
+          />
         </NFormItem>
         <NFormItem label="权限码" path="permission">
           <NInput
             v-model:value="form.permission"
+            :disabled="isEdit && editingBuiltIn"
             placeholder="按钮类菜单必填，例如 system:user:create"
           />
         </NFormItem>

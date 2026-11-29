@@ -33,6 +33,7 @@ type MenuItem struct {
 	KeepAlive  bool        `json:"keepAlive"`
 	AffixTab   bool        `json:"affixTab"`
 	Status     int16       `json:"status"`
+	BuiltIn    bool        `json:"builtIn"`
 	CreatedAt  time.Time   `json:"createdAt"`
 	Children   []*MenuItem `json:"children"`
 }
@@ -112,15 +113,23 @@ func (s *MenuService) Create(ctx context.Context, in MenuInput) (int64, error) {
 	return menu.ID, nil
 }
 
-// Update edits a menu entry.
+// Update edits a menu entry. Built-in nodes keep the fields the seeder owns so a
+// deployment cannot be edited out of shape; only display fields may change.
 func (s *MenuService) Update(ctx context.Context, id int64, in MenuInput) error {
-	if _, err := s.menus.FindByID(ctx, id); err != nil {
+	existing, err := s.menus.FindByID(ctx, id)
+	if err != nil {
 		return err
 	}
 
 	menu, err := s.normalize(ctx, id, in)
 	if err != nil {
 		return err
+	}
+
+	if existing.IsBuiltIn() {
+		if err := assertMenuStructureUnchanged(existing, menu); err != nil {
+			return err
+		}
 	}
 
 	return s.menus.UpdateFields(ctx, id, map[string]any{
@@ -142,10 +151,15 @@ func (s *MenuService) Update(ctx context.Context, id int64, in MenuInput) error 
 	})
 }
 
-// Delete removes a leaf menu.
+// Delete removes a leaf menu. Built-in nodes are owned by the seeder and cannot
+// be deleted from the UI.
 func (s *MenuService) Delete(ctx context.Context, id int64) error {
-	if _, err := s.menus.FindByID(ctx, id); err != nil {
+	menu, err := s.menus.FindByID(ctx, id)
+	if err != nil {
 		return err
+	}
+	if menu.IsBuiltIn() {
+		return apperr.ErrProtectedMenu.WithMessage("内置菜单不允许删除")
 	}
 
 	children, err := s.menus.CountChildren(ctx, id)
@@ -270,11 +284,20 @@ func (s *MenuService) normalize(ctx context.Context, id int64, in MenuInput) (*m
 		if !strings.HasPrefix(component, "/") {
 			return nil, apperr.ErrInvalidParams.WithMessage("页面组件需以 / 开头，例如 /system/user/index")
 		}
+		if permission != "" {
+			if err := validatePermissionCode(permission); err != nil {
+				return nil, err
+			}
+			if model.PermissionAction(permission) != model.PermActionList {
+				return nil, apperr.ErrInvalidParams.WithMessage("页面节点的权限动作必须是 list，例如 system:user:list")
+			}
+		}
 	case model.MenuTypeEmbedded, model.MenuTypeLink:
 		if !isHTTPURL(link) {
 			return nil, apperr.ErrInvalidParams.WithMessage("请填写以 http:// 或 https:// 开头的外部地址")
 		}
 		component = ""
+		permission = ""
 		if path == "" {
 			path = "/external/" + strings.ToLower(name)
 		}
@@ -284,6 +307,12 @@ func (s *MenuService) normalize(ctx context.Context, id int64, in MenuInput) (*m
 		}
 		if permission == "" {
 			return nil, apperr.ErrInvalidParams.WithMessage("请填写权限标识，例如 system:user:create")
+		}
+		if err := validatePermissionCode(permission); err != nil {
+			return nil, err
+		}
+		if model.PermissionAction(permission) == model.PermActionList {
+			return nil, apperr.ErrInvalidParams.WithMessage("按钮不能使用 list 动作；list 属于页面节点")
 		}
 		path = ""
 		component = ""
@@ -306,6 +335,35 @@ func (s *MenuService) normalize(ctx context.Context, id int64, in MenuInput) (*m
 		AffixTab:   in.AffixTab,
 		Status:     normalizeStatus(in.Status),
 	}, nil
+}
+
+// validatePermissionCode enforces the `{domain}:{resource}:{action}` shape and
+// the closed action set (ADR §4.3).
+func validatePermissionCode(permission string) error {
+	if !model.IsValidPermissionCode(permission) {
+		return apperr.ErrInvalidParams.WithMessage("权限标识格式应为 域:资源:动作（小写字母、数字或中划线，以字母开头），例如 system:user:create")
+	}
+	action := model.PermissionAction(permission)
+	if !model.IsValidPermissionAction(action) {
+		return apperr.ErrInvalidParams.WithMessage("权限动作 %s 不在允许范围内：list/create/update/delete/export/import/assign/reset-password", action)
+	}
+	return nil
+}
+
+// assertMenuStructureUnchanged guards the seeder-owned fields of a built-in
+// node. Display fields (title/icon/sort/visible/status/keep_alive/affix_tab)
+// remain editable; redirect does not affect permission and stays editable too.
+func assertMenuStructureUnchanged(existing, next *model.Menu) error {
+	same := existing.ParentID == next.ParentID &&
+		existing.Type == next.Type &&
+		existing.Name == next.Name &&
+		existing.Path == next.Path &&
+		existing.Component == next.Component &&
+		existing.Permission == next.Permission
+	if same {
+		return nil
+	}
+	return apperr.ErrProtectedMenu.WithMessage("内置菜单不允许修改类型、名称、上级、路径、组件或权限标识")
 }
 
 // assertNoCycle walks up from candidateParent and refuses a parent that
@@ -348,6 +406,7 @@ func buildMenuTree(menus []*model.Menu) []*MenuItem {
 			KeepAlive:  menu.KeepAlive,
 			AffixTab:   menu.AffixTab,
 			Status:     menu.Status,
+			BuiltIn:    menu.BuiltIn,
 			CreatedAt:  menu.CreatedAt,
 			Children:   make([]*MenuItem, 0, 4),
 		}

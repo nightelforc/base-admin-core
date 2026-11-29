@@ -25,6 +25,7 @@ type Menu struct {
 	KeepAlive  bool           `gorm:"column:keep_alive;not null;default:false" json:"keepAlive"`
 	AffixTab   bool           `gorm:"column:affix_tab;not null;default:false" json:"affixTab"`
 	Status     int16          `gorm:"column:status;not null;default:1" json:"status"`
+	BuiltIn    bool           `gorm:"column:built_in;not null;default:false" json:"builtIn"`
 	CreatedAt  time.Time      `gorm:"column:created_at;not null" json:"createdAt"`
 	UpdatedAt  time.Time      `gorm:"column:updated_at;not null" json:"updatedAt"`
 	DeletedAt  gorm.DeletedAt `gorm:"column:deleted_at" json:"-"`
@@ -37,3 +38,7 @@ func (m *Menu) IsRoutable() bool {
 
 // IsEnabled reports whether the node is active.
 func (m *Menu) IsEnabled() bool { return m.Status == StatusEnabled }
+
+// IsBuiltIn reports whether the node is maintained by the seeder. Built-in
+// nodes cannot be deleted and their structural fields are read-only.
+func (m *Menu) IsBuiltIn() bool { return m.BuiltIn }

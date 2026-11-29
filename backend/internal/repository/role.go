@@ -161,6 +161,26 @@ func (r *RoleRepository) MenuIDsOfRole(ctx context.Context, roleID int64) ([]int
 	return ids, nil
 }
 
+// PermissionCodesOfRole returns the distinct effective permission codes granted
+// to a role. The escalation check uses it to refuse granting codes the caller
+// does not hold (ADR §9.7).
+func (r *RoleRepository) PermissionCodesOfRole(ctx context.Context, roleID int64) ([]string, error) {
+	codes := make([]string, 0, 16)
+	err := r.DB(ctx).
+		Table(r.Tables().menus+" AS m").
+		Select("DISTINCT m.permission").
+		Joins("JOIN "+r.Tables().roleMenus+" AS rm ON rm.menu_id = m.id").
+		Where("rm.role_id = ?", roleID).
+		Where("m.permission <> ''").
+		Where("m.status = ?", model.StatusEnabled).
+		Where("m.deleted_at IS NULL").
+		Pluck("m.permission", &codes).Error
+	if err != nil {
+		return nil, apperr.ErrInternal.Wrap(err)
+	}
+	return codes, nil
+}
+
 // ReplaceMenus overwrites the menu grants of a role atomically.
 func (r *RoleRepository) ReplaceMenus(ctx context.Context, roleID int64, menuIDs []int64) error {
 	return r.Transaction(ctx, func(tx Base) error {

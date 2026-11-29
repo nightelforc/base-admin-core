@@ -180,6 +180,7 @@ func (r *UserRepository) RolesOfUser(ctx context.Context, userID int64) ([]*mode
 		Select("r.*").
 		Joins("JOIN "+r.Tables().userRoles+" AS ur ON ur.role_id = r.id").
 		Where("ur.user_id = ?", userID).
+		Where("r.status = ?", model.StatusEnabled).
 		Where("r.deleted_at IS NULL").
 		Order("r.sort ASC, r.id ASC").
 		Scan(&roles).Error
@@ -268,6 +269,7 @@ func (r *UserRepository) PermissionCodes(ctx context.Context, userID int64) ([]s
 		Table(r.Tables().menus+" AS m").
 		Select("DISTINCT m.permission").
 		Joins("JOIN "+r.Tables().roleMenus+" AS rm ON rm.menu_id = m.id").
+		Joins("JOIN "+r.Tables().roles+" AS r ON r.id = rm.role_id AND r.status = ? AND r.deleted_at IS NULL", model.StatusEnabled).
 		Joins("JOIN "+r.Tables().userRoles+" AS ur ON ur.role_id = rm.role_id").
 		Where("ur.user_id = ?", userID).
 		Where("m.permission <> ''").

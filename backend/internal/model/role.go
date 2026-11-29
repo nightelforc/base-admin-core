@@ -14,21 +14,16 @@ type Role struct {
 	Description string         `gorm:"column:description;size:255;not null;default:''" json:"description"`
 	Sort        int            `gorm:"column:sort;not null;default:0" json:"sort"`
 	Status      int16          `gorm:"column:status;not null;default:1" json:"status"`
+	BuiltIn     bool           `gorm:"column:built_in;not null;default:false" json:"builtIn"`
 	CreatedAt   time.Time      `gorm:"column:created_at;not null" json:"createdAt"`
 	UpdatedAt   time.Time      `gorm:"column:updated_at;not null" json:"updatedAt"`
 	DeletedAt   gorm.DeletedAt `gorm:"column:deleted_at" json:"-"`
 }
 
-// IsBuiltIn reports whether the role is protected from deletion. Built-in roles
-// anchor the permission model, so removing them would strand accounts.
-func (r *Role) IsBuiltIn() bool {
-	switch r.Code {
-	case RoleCodeSuperAdmin, RoleCodeAdmin, RoleCodeUser:
-		return true
-	default:
-		return false
-	}
-}
+// IsBuiltIn reports whether the role is maintained by the seeder. Built-in
+// roles anchor the permission model: they cannot be deleted, their code is
+// read-only, and only their display fields may change.
+func (r *Role) IsBuiltIn() bool { return r.BuiltIn }
 
 // IsSuperAdmin reports whether the role bypasses permission checks.
 func (r *Role) IsSuperAdmin() bool { return r.Code == RoleCodeSuperAdmin }

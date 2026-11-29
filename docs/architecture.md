@@ -104,7 +104,7 @@ pkg 子包按「用哪个依赖就报哪个依赖的名字」命名：`pkg/redis
 
 因此：**修改表结构请新增 `0003_xxx.sql`，不要改已发布的文件。**
 
-`0001_init.sql` 建账号与审计日志表，`0002_seed_runs.sql` 建 seed 记账表。RBAC 表（角色、菜单、授权）等权限模型定稿后以新迁移加入；`internal/seeders` 目前注册表为空，模型定稿后再按依赖顺序注册。
+`0001_init.sql` 建账号与审计日志表，`0002_seed_runs.sql` 建 seed 记账表。RBAC 表（角色、菜单、授权）按 [ADR 0001](adr/0001-rbac-permission-model.md) 以 `0003_rbac.sql` 加入；`internal/seeders` 按 `roles → menus → grants` 注册。
 
 `cmd/server` 不做启动自检：Job 与 server 是两个发布单元，**顺序由发布流程保证**——有 SQL 变更时先跑 Job 并等它成功，再滚动 Deployment；只发 schema 时迁移必须写成 expand 形态，让旧 server 在新 schema 上继续工作。判定能力仍以 `pkg/migrate.Check` 对外提供，命令是 `migrate check`（只读，未对齐退出 1）。本地重建用 `make backend-db-reset`（只删本前缀的表）。
 
@@ -117,8 +117,12 @@ pkg 子包按「用哪个依赖就报哪个依赖的名字」命名：`pkg/redis
 | `operation_logs` | 写操作审计日志 |
 | `schema_migrations` | 迁移记录（由迁移器创建） |
 | `seed_runs` | seed 记账（每个 seeder 最近一次成功执行） |
+| `roles` | 角色，平级无继承；`built_in` 标记代码维护的记录（随 `0003_rbac.sql` 加入） |
+| `menus` | 菜单树：目录/页面/按钮，`permission` 即权限码（随 `0003_rbac.sql` 加入） |
+| `user_roles` | 用户与角色关联，权限取并集（随 `0003_rbac.sql` 加入） |
+| `role_menus` | 角色与菜单/权限点关联，唯一授权入口（随 `0003_rbac.sql` 加入） |
 
-RBAC 相关表（角色、菜单、关联表）在权限模型定稿后加入。
+RBAC 基线见 [ADR 0001](adr/0001-rbac-permission-model.md)。
 
 ## 4. 认证与会话
 
@@ -132,11 +136,17 @@ RBAC 相关表（角色、菜单、关联表）在权限模型定稿后加入。
 
 ## 5. 权限模型
 
-- 角色 → 菜单（含按钮），菜单上的 `permission` 字段即权限码（`system:user:create`）。
+基线见 [ADR 0001：RBAC 权限模型](adr/0001-rbac-permission-model.md)（RBAC0，无角色继承）。
+
+- 用户 → 角色 → 菜单，菜单树同时是路由表和权限点注册表；角色平级，一个用户可挂多个角色，权限取并集。
+- 页面节点带 `list` 码（进入/查询），页面下的 `button` 节点带动作码（`create/update/delete/export/import/assign/reset-password`）；动作是闭集，导出单独成码。
+- 码是能力标识，允许挂在多个节点上（如两个日志页共用 `system:log:list`），因此不建唯一索引。
+- 生效口径：用户、角色、菜单三者都启用且未软删；**停用角色立即收回其全部授权**，不需要重新登录。
 - 登录后 `GET /auth/codes` 返回权限码集合；前端 `v-access:code` 控制按钮显隐。
-- 后端每个写接口用 `middleware.RequirePermission(model.PermXxx)` 校验，**不信任前端隐藏**。
-- `super_admin` 拥有全部权限码，且可在未显式授权的情况下访问全部菜单。
-- 保护规则：内置角色不可删除/改标识；不能删除或停用自己；不能删除最后一个启用的超级管理员；仍有用户绑定的角色不可删除。
+- 后端每个写接口用 `middleware.RequirePermission(model.PermXxx)` 校验，**不信任前端隐藏**；新增接口漏挂码视为缺陷。
+- `super_admin` 拥有全部权限码，且可在未显式授权的情况下访问全部菜单；其授权行不写库，分配权限接口只读。
+- 基线数据（角色、菜单、按钮、授权）由 `roles → menus → grants` 三个 seeder 按自然键幂等维护。
+- 保护规则：内置角色/菜单不可删除、不可改标识；不能删除或停用自己；不能删除最后一个启用的超级管理员；仍有用户绑定的角色不可删除；只有超级管理员能授予超级管理员角色。
 
 ## 6. 菜单即路由
 

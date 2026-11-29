@@ -131,7 +131,7 @@ func (s *UserService) List(ctx context.Context, in ListUsersInput) ([]UserListIt
 }
 
 // Create registers a new account and assigns its roles.
-func (s *UserService) Create(ctx context.Context, in CreateUserInput) (int64, error) {
+func (s *UserService) Create(ctx context.Context, actor Actor, in CreateUserInput) (int64, error) {
 	username := strings.TrimSpace(in.Username)
 	if !usernamePattern.MatchString(username) {
 		return 0, apperr.ErrInvalidParams.WithMessage("用户名需为 3-32 位字母、数字、下划线、点或中划线")
@@ -140,6 +140,9 @@ func (s *UserService) Create(ctx context.Context, in CreateUserInput) (int64, er
 		return 0, err
 	}
 	if err := s.assertRoles(ctx, in.RoleIDs, true); err != nil {
+		return 0, err
+	}
+	if err := s.assertRoleGrant(ctx, actor, 0, in.RoleIDs); err != nil {
 		return 0, err
 	}
 
@@ -174,10 +177,11 @@ func (s *UserService) Create(ctx context.Context, in CreateUserInput) (int64, er
 	return user.ID, nil
 }
 
-// Update edits an existing account.
-func (s *UserService) Update(ctx context.Context, actorID, id int64, in UpdateUserInput) error {
+// Update edits an existing account. The caller may not disable itself, hand out
+// a role it could not hold, or remove the last enabled super administrator.
+func (s *UserService) Update(ctx context.Context, actor Actor, id int64, in UpdateUserInput) error {
 	status := normalizeStatus(in.Status)
-	if actorID == id && status == model.StatusDisabled {
+	if actor.UserID == id && status == model.StatusDisabled {
 		return apperr.ErrCannotDisableSelf
 	}
 	if status == model.StatusDisabled {
@@ -186,6 +190,9 @@ func (s *UserService) Update(ctx context.Context, actorID, id int64, in UpdateUs
 		}
 	}
 	if err := s.assertRoles(ctx, in.RoleIDs, true); err != nil {
+		return err
+	}
+	if err := s.assertRoleGrant(ctx, actor, id, in.RoleIDs); err != nil {
 		return err
 	}
 
@@ -252,6 +259,84 @@ func (s *UserService) SetStatus(ctx context.Context, actorID, id int64, status i
 		return s.sessions.DeleteAllForUser(ctx, id)
 	}
 	return nil
+}
+
+// assertRoleGrant enforces the escalation rules of ADR §9.7 when role
+// assignments change. userID == 0 means a new account, so every requested role
+// counts as an addition.
+//
+//   - only a super administrator may grant or revoke the super_admin role;
+//   - a non-super caller may only grant permission codes it already holds.
+func (s *UserService) assertRoleGrant(ctx context.Context, actor Actor, userID int64, roleIDs []int64) error {
+	requested := idSet(roleIDs)
+	current := make(map[int64]struct{})
+	if userID > 0 {
+		ids, err := s.users.RoleIDsOfUser(ctx, userID)
+		if err != nil {
+			return err
+		}
+		current = idSet(ids)
+	}
+
+	superRoleID := int64(0)
+	if superRole, err := s.roles.FindByCode(ctx, model.RoleCodeSuperAdmin); err == nil {
+		superRoleID = superRole.ID
+	}
+	_, keepsSuper := requested[superRoleID]
+
+	// Demoting the last enabled super administrator is never allowed, not even
+	// for another super administrator.
+	isSuper := false
+	if userID > 0 {
+		var err error
+		isSuper, err = s.users.IsSuperAdmin(ctx, userID)
+		if err != nil {
+			return err
+		}
+	}
+	if userID > 0 && isSuper && !keepsSuper {
+		if err := s.assertSuperAdminSurvives(ctx, userID); err != nil {
+			return err
+		}
+	}
+
+	if actor.SuperAdmin {
+		return nil
+	}
+	if (keepsSuper && !isSuper) || (!keepsSuper && isSuper) {
+		return apperr.ErrForbidden.WithMessage("只有超级管理员可以授予或回收超级管理员角色")
+	}
+
+	added := make([]int64, 0, len(requested))
+	for id := range requested {
+		if _, ok := current[id]; ok {
+			continue
+		}
+		added = append(added, id)
+	}
+
+	codes := make([]string, 0, len(added)*4)
+	for _, id := range added {
+		roleCodes, err := s.roles.PermissionCodesOfRole(ctx, id)
+		if err != nil {
+			return err
+		}
+		codes = append(codes, roleCodes...)
+	}
+	if missing := actor.MissingPermissions(codes); len(missing) > 0 {
+		return apperr.ErrForbidden.WithMessage("不能授出自己没有的权限：%s", strings.Join(missing, "、"))
+	}
+	return nil
+}
+
+func idSet(ids []int64) map[int64]struct{} {
+	set := make(map[int64]struct{}, len(ids))
+	for _, id := range ids {
+		if id > 0 {
+			set[id] = struct{}{}
+		}
+	}
+	return set
 }
 
 // assertRoles verifies the referenced roles exist; requireOne also rejects an

@@ -10,6 +10,7 @@ import { computed, h, onMounted, reactive, ref } from 'vue';
 import { Page } from '@vben/common-ui';
 
 import {
+  NAlert,
   NButton,
   NCard,
   NDataTable,
@@ -97,6 +98,9 @@ const formRef = ref<FormInst | null>(null);
 const formVisible = ref(false);
 const submitting = ref(false);
 const isEdit = ref(false);
+const editingBuiltIn = ref(false);
+// 复制角色：先按普通新建建出角色，再用这里的 id 把源角色的授权复制过去。
+const copySourceId = ref<null | number>(null);
 const formState = reactive<RoleFormState>({
   code: '',
   description: '',
@@ -120,6 +124,8 @@ const rules: FormRules = {
 
 function openCreate() {
   isEdit.value = false;
+  editingBuiltIn.value = false;
+  copySourceId.value = null;
   formState.id = null;
   formState.code = '';
   formState.name = '';
@@ -129,8 +135,19 @@ function openCreate() {
   formVisible.value = true;
 }
 
+function openCopy(row: SystemRoleApi.Role) {
+  openCreate();
+  copySourceId.value = row.id;
+  formState.code = `${row.code}_copy`;
+  formState.name = `${row.name} 副本`;
+  formState.description = `复制自 ${row.code}`;
+  formState.sort = row.sort;
+}
+
 function openEdit(row: SystemRoleApi.Role) {
   isEdit.value = true;
+  editingBuiltIn.value = row.builtIn;
+  copySourceId.value = null;
   formState.id = row.id;
   formState.code = row.code;
   formState.name = row.name;
@@ -159,8 +176,14 @@ async function handleSubmit() {
       await updateRoleApi(formState.id, payload);
       message.success('角色已更新');
     } else {
-      await createRoleApi(payload);
-      message.success('角色创建成功');
+      const created = await createRoleApi(payload);
+      if (copySourceId.value) {
+        const sourceIds = await getRoleMenuIdsApi(copySourceId.value);
+        // 复制时重新拉一次菜单树，确保 withAncestors 用的是最新结构。
+        menuTree.value = await getMenuTreeApi();
+        await assignRoleMenusApi(created.id, withAncestors(sourceIds));
+      }
+      message.success(copySourceId.value ? '角色已复制' : '角色创建成功');
     }
     formVisible.value = false;
     await loadData();
@@ -186,39 +209,66 @@ const assignTarget = ref<null | SystemRoleApi.Role>(null);
 function toTreeOptions(list: SystemMenuApi.Menu[]): TreeOption[] {
   return list.map((item) => ({
     key: item.id,
-    label: `${item.title} (${item.type === 'button' ? '按钮' : item.path || item.name})`,
+    label:
+      item.type === 'button'
+        ? `${item.title} (${item.permission})`
+        : `${item.title} ${item.path || ''}`.trim(),
     children: item.children?.length ? toTreeOptions(item.children) : undefined,
   }));
 }
 
 const menuTreeOptions = computed<TreeOption[]>(() => toTreeOptions(menuTree.value));
 
-/**
- * naive-ui 的 cascade 模式会把「父节点被勾选」理解为「其全部子节点被勾选」，
- * 因此回显时只下发最末级的已授权节点，父级由组件自行推导，避免越权显示。
- */
-function toDisplayKeys(nodes: SystemMenuApi.Menu[], granted: Set<number>): number[] {
-  const keys: number[] = [];
-  const visit = (node: SystemMenuApi.Menu): boolean => {
-    let childGranted = false;
-    for (const child of node.children ?? []) {
-      if (visit(child)) {
-        childGranted = true;
-      }
+const menuIndex = computed(() => {
+  const byID = new Map<number, SystemMenuApi.Menu>();
+  const walk = (nodes: SystemMenuApi.Menu[]) => {
+    for (const node of nodes) {
+      byID.set(node.id, node);
+      walk(node.children ?? []);
     }
-    const selfGranted = granted.has(node.id);
-    if (selfGranted && !childGranted) {
-      keys.push(node.id);
-    }
-    return selfGranted || childGranted;
   };
-  for (const node of nodes) {
-    visit(node);
+  walk(menuTree.value);
+  return byID;
+});
+
+const selectedNodeKey = ref<null | number>(null);
+const selectedKeys = computed<Array<number | string>>({
+  get: () => (selectedNodeKey.value === null ? [] : [selectedNodeKey.value]),
+  set: (keys) => {
+    const first = keys[0];
+    selectedNodeKey.value = typeof first === 'number' ? first : null;
+  },
+});
+const selectedNode = computed(() =>
+  selectedNodeKey.value === null ? undefined : menuIndex.value.get(selectedNodeKey.value),
+);
+
+/** 勾选页面只代表“能进入”，动作权限必须单独勾按钮，因此这里不做级联。 */
+function collectSubtree(node: SystemMenuApi.Menu): number[] {
+  const ids = [node.id];
+  for (const child of node.children ?? []) {
+    ids.push(...collectSubtree(child));
   }
-  return keys;
+  return ids;
 }
 
-/** 保存时补齐祖先节点，后端按 id 集合构建菜单树，缺少父级会导致子菜单无法挂载。 */
+function toggleSubtree(checked: boolean) {
+  const node = selectedNode.value;
+  if (!node) {
+    return;
+  }
+  const keys = new Set(selectedMenuIds.value);
+  for (const id of collectSubtree(node)) {
+    if (checked) {
+      keys.add(id);
+    } else {
+      keys.delete(id);
+    }
+  }
+  selectedMenuIds.value = [...keys];
+}
+
+/** 保存时补齐祖先节点，否则子菜单没有父级挂载，登录后不会出现在路由里。 */
 function withAncestors(keys: number[]): number[] {
   const parentOf = new Map<number, number>();
   const walk = (nodes: SystemMenuApi.Menu[]) => {
@@ -249,7 +299,8 @@ async function openAssignMenus(row: SystemRoleApi.Role) {
     getRoleMenuIdsApi(row.id),
   ]);
   menuTree.value = tree;
-  selectedMenuIds.value = toDisplayKeys(tree, new Set(ids));
+  selectedMenuIds.value = [...ids];
+  selectedNodeKey.value = null;
   menuDrawerVisible.value = true;
 }
 
@@ -271,7 +322,24 @@ async function handleAssignMenus() {
 
 const columns: DataTableColumns<SystemRoleApi.Role> = [
   { key: 'id', title: 'ID', width: 70 },
-  { key: 'code', title: '角色标识', minWidth: 140 },
+  {
+    key: 'code',
+    title: '角色标识',
+    minWidth: 180,
+    render: (row) =>
+      row.builtIn
+        ? h(
+            NSpace,
+            { align: 'center', size: 4 },
+            {
+              default: () => [
+                h('span', row.code),
+                h(NTag, { size: 'small', type: 'info' }, { default: () => '内置' }),
+              ],
+            },
+          )
+        : row.code,
+  },
   { key: 'name', title: '角色名称', minWidth: 140 },
   { key: 'description', title: '描述', minWidth: 180 },
   { key: 'sort', title: '排序', width: 80 },
@@ -294,7 +362,7 @@ const columns: DataTableColumns<SystemRoleApi.Role> = [
   {
     key: 'actions',
     title: '操作',
-    width: 220,
+    width: 300,
     render: (row) =>
       h(
         NSpace,
@@ -315,6 +383,11 @@ const columns: DataTableColumns<SystemRoleApi.Role> = [
                 onClick: () => openAssignMenus(row),
               },
               { default: () => '分配权限' },
+            ),
+            h(
+              NButton,
+              { size: 'small', text: true, onClick: () => openCopy(row) },
+              { default: () => '复制' },
             ),
             h(
               NButton,
@@ -418,7 +491,11 @@ onMounted(loadData);
           <NInputNumber v-model:value="formState.sort" :min="0" />
         </NFormItem>
         <NFormItem label="状态" path="status">
-          <NSelect v-model:value="formState.status" :options="statusOptions" />
+          <NSelect
+            v-model:value="formState.status"
+            :disabled="isEdit && editingBuiltIn"
+            :options="statusOptions"
+          />
         </NFormItem>
         <NFormItem label="描述" path="description">
           <NInput
@@ -438,12 +515,27 @@ onMounted(loadData);
       </template>
     </NModal>
 
-    <NDrawer v-model:show="menuDrawerVisible" :width="420">
+    <NDrawer v-model:show="menuDrawerVisible" :width="460">
       <NDrawerContent :title="`分配权限 - ${assignTarget?.name ?? ''}`" closable>
+        <NAlert :show-icon="false" type="info">
+          勾选页面只代表可以进入；新增、编辑、删除等动作需要单独勾选按钮节点，两者互不联动。
+        </NAlert>
+        <NSpace align="center" class="py-3">
+          <span class="text-xs text-gray-500">
+            当前节点：{{ selectedNode?.title ?? '未选择（点击树节点后操作）' }}
+          </span>
+          <NButton :disabled="!selectedNode" size="tiny" @click="toggleSubtree(true)">
+            全选本节点
+          </NButton>
+          <NButton :disabled="!selectedNode" size="tiny" @click="toggleSubtree(false)">
+            清空本节点
+          </NButton>
+        </NSpace>
         <NTree
           v-model:checked-keys="selectedMenuIds"
+          v-model:selected-keys="selectedKeys"
           :data="menuTreeOptions"
-          cascade
+          check-strictly
           checkable
           default-expand-all
           selectable

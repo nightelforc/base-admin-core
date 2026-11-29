@@ -159,6 +159,7 @@ make check                # 前后端一起检查
 ## 文档
 
 - [架构说明](docs/architecture.md)：分层、认证与权限、表前缀与迁移、审计日志。
+- [架构决策](docs/adr/README.md)：已定稿的决策记录，权限模型见 [ADR 0001](docs/adr/0001-rbac-permission-model.md)。
 - [接口文档](docs/api.md)：全部接口与请求/响应示例。
 - [部署说明](docs/deployment.md)：构建、反向代理、systemd、环境变量清单。
 - [配置说明](docs/backend/config.md)：分层装配、配置文件查找、扩展方式。

@@ -91,6 +91,8 @@
 ["system:user:list", "system:user:create", "system:role:list"]
 ```
 
+码格式为 `{域}:{资源}:{动作}`，动作是闭集（`list/create/update/delete/export/import/assign/reset-password`），见 [ADR 0001](adr/0001-rbac-permission-model.md)。`super_admin` 返回全量码；码允许在多个菜单节点上重复（如两个日志页共用 `system:log:list`），返回值为去重集合。
+
 ### GET /auth/menus
 
 返回当前用户可见的路由树（Vben 后端模式格式）：
@@ -100,12 +102,12 @@
   {
     "path": "/dashboard",
     "name": "Dashboard",
-    "redirect": "/dashboard/workspace",
+    "redirect": "/dashboard/workbench",
     "meta": { "title": "仪表盘", "icon": "lucide:layout-dashboard", "order": 10 },
     "children": [
       {
-        "path": "/dashboard/workspace",
-        "name": "DashboardWorkspace",
+        "path": "/dashboard/workbench",
+        "name": "Workbench",
         "component": "/dashboard/index",
         "meta": { "title": "工作台", "keepAlive": true, "affixTab": true }
       }
@@ -190,8 +192,8 @@
 | POST | `/roles` | `system:role:create` | 创建 |
 | PUT | `/roles/:id` | `system:role:update` | 更新（内置角色不可改 code/status） |
 | DELETE | `/roles/:id` | `system:role:delete` | 删除（内置角色或仍有用户时拒绝） |
-| GET | `/roles/:id/menus` | `system:role:assign` | 已授权菜单 ID 数组 |
-| PUT | `/roles/:id/menus` | `system:role:assign` | 覆盖式授权 `{"menuIds":[1,2]}` |
+| GET | `/roles/:id/menus` | `system:role:assign` | 已授权菜单 ID 数组；`super_admin` 返回全量（只读） |
+| PUT | `/roles/:id/menus` | `system:role:assign` | 覆盖式授权 `{"menuIds":[1,2]}`；`super_admin` 拒绝 |
 
 角色字段：`{id,code,name,description,sort,status,builtIn,userCount,createdAt}`。
 
@@ -199,7 +201,7 @@
 
 | 方法 | 路径 | 权限码 | 说明 |
 | --- | --- | --- | --- |
-| GET | `/menus/tree` | `system:menu:list` | 全量菜单树（含按钮） |
+| GET | `/menus/tree` | `system:menu:list` | 全量菜单树（含按钮）；`builtIn` 记录的结构字段只读 |
 | POST | `/menus` | `system:menu:create` | 创建 |
 | PUT | `/menus/:id` | `system:menu:update` | 更新 |
 | DELETE | `/menus/:id` | `system:menu:delete` | 删除（存在子菜单时拒绝） |
@@ -224,6 +226,7 @@
   "keepAlive": true,
   "affixTab": false,
   "status": 1,
+  "builtIn": false,
   "createdAt": "2026-11-14T21:00:00+08:00",
   "children": []
 }
@@ -231,10 +234,12 @@
 
 `type` 取值与要求：
 
-- `catalog`：目录，必须有以 `/` 开头的 `path`，忽略 `component`；
-- `menu`：页面，`path` 与 `component` 都必须以 `/` 开头，`component` 为 `views` 下的相对路径（不带 `.vue`）；
-- `button`：按钮，`parentId > 0` 且必须有 `permission`；
-- `embedded` / `link`：外链，`link` 必须是 `http(s)://` 地址。
+- `catalog`：目录，必须有以 `/` 开头的 `path`，忽略 `component`，`permission` 强制为空；
+- `menu`：页面，`path` 与 `component` 都必须以 `/` 开头，`component` 为 `views` 下的相对路径（不带 `.vue`）；`permission` 可空（仅需登录的页面），非空必须以 `:list` 结尾；
+- `button`：按钮，`parentId > 0`，`permission` 必须是动作码（`create/update/delete/export/import/assign/reset-password` 之一），不能是 `list`；
+- `embedded` / `link`：外链，`link` 必须是 `http(s)://` 地址，`permission` 强制为空。
+
+权限码格式 `{域}:{资源}:{动作}`，完整规则见 [ADR 0001](adr/0001-rbac-permission-model.md)。`builtIn` 记录的 `type/name/parentId/path/component/permission` 只读。
 
 ## 日志
 

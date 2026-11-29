@@ -32,6 +32,7 @@ func (r *MenuRepository) ListForUser(ctx context.Context, userID int64) ([]*mode
 		Table(r.Tables().menus+" AS m").
 		Select("DISTINCT m.*").
 		Joins("JOIN "+r.Tables().roleMenus+" AS rm ON rm.menu_id = m.id").
+		Joins("JOIN "+r.Tables().roles+" AS r ON r.id = rm.role_id AND r.status = ? AND r.deleted_at IS NULL", model.StatusEnabled).
 		Joins("JOIN "+r.Tables().userRoles+" AS ur ON ur.role_id = rm.role_id").
 		Where("ur.user_id = ?", userID).
 		Where("m.status = ?", model.StatusEnabled).
@@ -112,13 +113,24 @@ func (r *MenuRepository) Delete(ctx context.Context, id int64) error {
 	})
 }
 
-// CountChildren counts the direct children of a menu.
+// CountChildren counts the direct children of a menu. Soft-deleted children are
+// included on purpose: reviving a node must not produce an orphan (ADR §9.6).
 func (r *MenuRepository) CountChildren(ctx context.Context, parentID int64) (int64, error) {
 	var count int64
-	if err := r.DB(ctx).Model(&model.Menu{}).Where("parent_id = ?", parentID).Count(&count).Error; err != nil {
+	if err := r.DB(ctx).Unscoped().Model(&model.Menu{}).Where("parent_id = ?", parentID).Count(&count).Error; err != nil {
 		return 0, apperr.ErrInternal.Wrap(err)
 	}
 	return count, nil
+}
+
+// AllIDs returns every live menu identifier, ordered for stable output. It backs
+// the read-only full selection shown for super_admin (ADR §10).
+func (r *MenuRepository) AllIDs(ctx context.Context) ([]int64, error) {
+	ids := make([]int64, 0, 32)
+	if err := r.DB(ctx).Model(&model.Menu{}).Order("id ASC").Pluck("id", &ids).Error; err != nil {
+		return nil, apperr.ErrInternal.Wrap(err)
+	}
+	return ids, nil
 }
 
 // ListByIDs loads menus by primary key in one query.

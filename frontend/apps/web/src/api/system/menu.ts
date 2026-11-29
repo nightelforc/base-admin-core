@@ -10,6 +10,7 @@ export namespace SystemMenuApi {
 
   export interface Menu {
     affixTab: boolean;
+    builtIn: boolean;
     children?: Menu[];
     component: string;
     createdAt: string;

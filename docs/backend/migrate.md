@@ -199,4 +199,4 @@ Job 和 server 不同时发布时，规则不变——**永远是 Job 在前**�
 
 ## 还没做
 
-- Stage 5：按 RBAC 模型重写 `0001` / `0002`（含菜单 seeder）。
+- Stage 5：按 [ADR 0001](../adr/0001-rbac-permission-model.md) 新增 `0003_rbac.sql`，并补 `roles → menus → grants` 三个 seeder。

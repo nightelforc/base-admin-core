@@ -6,17 +6,20 @@
 // `base_`) inside a shared schema.
 package model
 
+import "regexp"
+
 // Record status values shared by users, roles and menus.
 const (
 	StatusDisabled int16 = 0
 	StatusEnabled  int16 = 1
 )
 
-// Built-in role codes.
+// Built-in role codes. super_admin is matched by code at authentication time;
+// the other two are baseline roles created by the seeder.
 const (
 	RoleCodeSuperAdmin = "super_admin"
 	RoleCodeAdmin      = "admin"
-	RoleCodeUser       = "user"
+	RoleCodeReadonly   = "readonly"
 )
 
 // Menu type values. The type drives how the frontend renders the record.
@@ -36,6 +39,7 @@ const (
 	PermUserCreate        = "system:user:create"
 	PermUserUpdate        = "system:user:update"
 	PermUserDelete        = "system:user:delete"
+	PermUserExport        = "system:user:export"
 	PermUserResetPassword = "system:user:reset-password"
 
 	PermRoleList   = "system:role:list"
@@ -49,8 +53,52 @@ const (
 	PermMenuUpdate = "system:menu:update"
 	PermMenuDelete = "system:menu:delete"
 
-	PermLogList = "system:log:list"
+	PermLogList   = "system:log:list"
+	PermLogExport = "system:log:export"
 )
+
+// Permission actions are a closed set: menu structure names them, and
+// authorisation UIs let operators pick from them instead of typing free text.
+const (
+	PermActionList          = "list"
+	PermActionCreate        = "create"
+	PermActionUpdate        = "update"
+	PermActionDelete        = "delete"
+	PermActionExport        = "export"
+	PermActionImport        = "import"
+	PermActionAssign        = "assign"
+	PermActionResetPassword = "reset-password"
+)
+
+// permissionCodePattern matches `{domain}:{resource}:{action}` in lower case.
+// Hyphens are allowed inside every segment (for example reset-password).
+var permissionCodePattern = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}:[a-z][a-z0-9-]{0,31}:[a-z][a-z0-9-]{0,31}$`)
+
+// IsValidPermissionCode reports whether code matches the permission code format.
+func IsValidPermissionCode(code string) bool {
+	return permissionCodePattern.MatchString(code)
+}
+
+// PermissionAction returns the action segment of a permission code.
+func PermissionAction(code string) string {
+	for i := len(code) - 1; i >= 0; i-- {
+		if code[i] == ':' {
+			return code[i+1:]
+		}
+	}
+	return code
+}
+
+// IsValidPermissionAction reports whether action is part of the closed set.
+func IsValidPermissionAction(action string) bool {
+	switch action {
+	case PermActionList, PermActionCreate, PermActionUpdate, PermActionDelete,
+		PermActionExport, PermActionImport, PermActionAssign, PermActionResetPassword:
+		return true
+	default:
+		return false
+	}
+}
 
 // IsValidMenuType reports whether t is a supported menu type.
 func IsValidMenuType(t string) bool {

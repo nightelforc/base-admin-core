@@ -161,6 +161,9 @@ func (s *RoleService) Update(ctx context.Context, id int64, in RoleInput) error 
 		if !roleCodePattern.MatchString(code) {
 			return apperr.ErrInvalidParams.WithMessage("角色标识需为 2-64 位小写字母、数字或下划线，且以字母开头")
 		}
+		if isReservedRoleCode(code) {
+			return apperr.ErrInvalidParams.WithMessage("角色标识 %s 为系统保留值", code)
+		}
 		exists, err := s.roles.ExistsByCode(ctx, code, id)
 		if err != nil {
 			return err
@@ -195,16 +198,25 @@ func (s *RoleService) Delete(ctx context.Context, id int64) error {
 	return s.roles.Delete(ctx, id)
 }
 
-// MenuIDs returns the menu ids granted to a role.
+// MenuIDs returns the menu ids granted to a role. super_admin holds everything
+// through the code short-circuit, so it reports the full tree read-only.
 func (s *RoleService) MenuIDs(ctx context.Context, id int64) ([]int64, error) {
-	if _, err := s.roles.FindByID(ctx, id); err != nil {
+	role, err := s.roles.FindByID(ctx, id)
+	if err != nil {
 		return nil, err
+	}
+	if role.IsSuperAdmin() {
+		return s.menus.AllIDs(ctx)
 	}
 	return s.roles.MenuIDsOfRole(ctx, id)
 }
 
 // AssignMenus replaces the menu grants of a role.
-func (s *RoleService) AssignMenus(ctx context.Context, id int64, menuIDs []int64) error {
+//
+// A non-super-admin caller may only grant codes it already holds: otherwise an
+// operator with role management could mint a role carrying permissions it was
+// deliberately denied (ADR §9.7).
+func (s *RoleService) AssignMenus(ctx context.Context, actor Actor, id int64, menuIDs []int64) error {
 	role, err := s.roles.FindByID(ctx, id)
 	if err != nil {
 		return err
@@ -226,6 +238,7 @@ func (s *RoleService) AssignMenus(ctx context.Context, id int64, menuIDs []int64
 		unique = append(unique, menuID)
 	}
 
+	grantedCodes := make([]string, 0, len(unique))
 	if len(unique) > 0 {
 		found, err := s.menus.ListByIDs(ctx, unique)
 		if err != nil {
@@ -234,6 +247,15 @@ func (s *RoleService) AssignMenus(ctx context.Context, id int64, menuIDs []int64
 		if len(found) != len(unique) {
 			return apperr.ErrInvalidParams.WithMessage("存在已被删除的菜单，请刷新后重试")
 		}
+		for _, menu := range found {
+			if menu.Permission != "" {
+				grantedCodes = append(grantedCodes, menu.Permission)
+			}
+		}
+	}
+
+	if missing := actor.MissingPermissions(grantedCodes); len(missing) > 0 {
+		return apperr.ErrForbidden.WithMessage("不能授出自己没有的权限：%s", strings.Join(missing, "、"))
 	}
 
 	return s.roles.ReplaceMenus(ctx, id, unique)
@@ -241,7 +263,7 @@ func (s *RoleService) AssignMenus(ctx context.Context, id int64, menuIDs []int64
 
 func isReservedRoleCode(code string) bool {
 	switch code {
-	case model.RoleCodeSuperAdmin, model.RoleCodeAdmin, model.RoleCodeUser:
+	case model.RoleCodeSuperAdmin, model.RoleCodeAdmin, model.RoleCodeReadonly:
 		return true
 	default:
 		return false

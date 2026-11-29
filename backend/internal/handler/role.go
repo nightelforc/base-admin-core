@@ -145,7 +145,13 @@ func (h *Handler) AssignRoleMenus(c *gin.Context) {
 		return
 	}
 
-	if err := h.Roles.AssignMenus(c.Request.Context(), id, request.MenuIDs); err != nil {
+	caller, err := serviceActor(c)
+	if err != nil {
+		response.Fail(c, err)
+		return
+	}
+
+	if err := h.Roles.AssignMenus(c.Request.Context(), caller, id, request.MenuIDs); err != nil {
 		response.Fail(c, err)
 		return
 	}
