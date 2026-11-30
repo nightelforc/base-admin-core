@@ -1,8 +1,7 @@
-// Package throttle limits password guessing for the login endpoint.
+// Package throttle 对登录接口的密码猜测行为进行限流。
 //
-// Failures are counted in Redis so every replica shares the state: after
-// maxAttempts failures inside the window for one username/IP pair, further
-// attempts are refused for the block duration.
+// 失败次数记录在 Redis 中，使每个副本共享同一份状态：同一用户名/IP 组合
+// 在窗口期内失败达到 maxAttempts 次后，后续尝试会在封禁时长内被拒绝。
 package throttle
 
 import (
@@ -14,7 +13,7 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
-// Limiter is the login throttle.
+// Limiter 是登录限流器。
 type Limiter struct {
 	client      *redis.Client
 	prefix      string
@@ -23,7 +22,7 @@ type Limiter struct {
 	block       time.Duration
 }
 
-// NewLimiter builds a limiter; maxAttempts <= 0 disables limiting.
+// NewLimiter 构建限流器；maxAttempts <= 0 表示关闭限流。
 func NewLimiter(client *redis.Client, keyPrefix string, maxAttempts int, window, block time.Duration) *Limiter {
 	return &Limiter{
 		client:      client,
@@ -42,8 +41,7 @@ func (l *Limiter) blockKey(username, ip string) string {
 	return l.prefix + "login:block:" + username + ":" + ip
 }
 
-// Blocked reports whether the pair is currently locked out and, if so, for how
-// long.
+// Blocked 报告该组合当前是否已被锁定；若已锁定，同时返回剩余时长。
 func (l *Limiter) Blocked(ctx context.Context, username, ip string) (bool, time.Duration, error) {
 	if l.maxAttempts <= 0 {
 		return false, 0, nil
@@ -53,14 +51,14 @@ func (l *Limiter) Blocked(ctx context.Context, username, ip string) (bool, time.
 	if err != nil {
 		return false, 0, fmt.Errorf("throttle: read block: %w", err)
 	}
-	// A missing key reports -2, an existing key without expiry -1.
+	// 键不存在时返回 -2，存在但没有过期时间时返回 -1。
 	if ttl > 0 {
 		return true, ttl, nil
 	}
 	return false, 0, nil
 }
 
-// Fail records a failed attempt and blocks the pair once the limit is reached.
+// Fail 记录一次失败尝试，达到上限后封锁该组合。
 func (l *Limiter) Fail(ctx context.Context, username, ip string) error {
 	if l.maxAttempts <= 0 {
 		return nil
@@ -81,7 +79,7 @@ func (l *Limiter) Fail(ctx context.Context, username, ip string) error {
 	return nil
 }
 
-// Reset clears the failure counter after a successful login.
+// Reset 在登录成功后清空失败计数器。
 func (l *Limiter) Reset(ctx context.Context, username, ip string) error {
 	if l.maxAttempts <= 0 {
 		return nil
@@ -96,7 +94,7 @@ func (l *Limiter) Reset(ctx context.Context, username, ip string) error {
 	return nil
 }
 
-// AttemptsLeft reports how many attempts remain before the lock-out.
+// AttemptsLeft 报告在触发锁定前还剩多少次尝试机会。
 func (l *Limiter) AttemptsLeft(ctx context.Context, username, ip string) (int, error) {
 	if l.maxAttempts <= 0 {
 		return 0, nil

@@ -8,7 +8,7 @@ import (
 	"github.com/nightelforc/base-admin-core/backend/internal/repository"
 )
 
-// TrendPoint is one day of the dashboard activity sparkline.
+// TrendPoint 是仪表盘活动趋势图中的一天。
 type TrendPoint struct {
 	Date    string `json:"date"`
 	Total   int64  `json:"total"`
@@ -16,7 +16,7 @@ type TrendPoint struct {
 	Failed  int64  `json:"failed"`
 }
 
-// Overview is the dashboard payload.
+// Overview 是仪表盘的数据载荷。
 type Overview struct {
 	UserTotal        int64        `json:"userTotal"`
 	UserEnabled      int64        `json:"userEnabled"`
@@ -29,7 +29,7 @@ type Overview struct {
 	GeneratedAt      time.Time    `json:"generatedAt"`
 }
 
-// DashboardService aggregates the numbers shown on the workspace page.
+// DashboardService 汇总工作台页面展示的统计数据。
 type DashboardService struct {
 	users *repository.UserRepository
 	roles *repository.RoleRepository
@@ -39,8 +39,8 @@ type DashboardService struct {
 	now   func() time.Time
 }
 
-// NewDashboardService wires the dashboard queries. loc decides where "today"
-// starts, so an administrator's day matches their configured time zone.
+// NewDashboardService 装配仪表盘查询。loc 决定“今天”从哪里开始，
+// 从而让管理员看到的一天与其配置的时区一致。
 func NewDashboardService(
 	users *repository.UserRepository,
 	roles *repository.RoleRepository,
@@ -54,7 +54,7 @@ func NewDashboardService(
 	return &DashboardService{users: users, roles: roles, menus: menus, logs: logs, loc: loc, now: time.Now}
 }
 
-// Overview collects counters and the last seven days of login activity.
+// Overview 采集各项计数以及最近七天的登录活动。
 func (s *DashboardService) Overview(ctx context.Context) (*Overview, error) {
 	now := s.now().In(s.loc)
 	startOfDay := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, s.loc).UTC()

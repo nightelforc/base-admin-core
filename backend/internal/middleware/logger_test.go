@@ -82,7 +82,7 @@ func TestAccessLogInstallsRequestScopedLogger(t *testing.T) {
 	if accessRecord["status"] != float64(http.StatusOK) {
 		t.Errorf("status = %v, want %d", accessRecord["status"], http.StatusOK)
 	}
-	// request_id comes from the scoped logger, not from the attribute list.
+	// request_id 来自请求级日志器，而不是属性列表。
 	if got := strings.Count(lines[1], `"request_id"`); got != 1 {
 		t.Errorf("access line has %d request_id fields, want 1: %s", got, lines[1])
 	}

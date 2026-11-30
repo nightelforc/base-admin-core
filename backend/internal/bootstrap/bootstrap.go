@@ -1,5 +1,5 @@
-// Package bootstrap prepares the data the application cannot start without:
-// the first administrator account and its super administrator grant.
+// Package bootstrap 准备应用启动所必需的数据：
+// 首个管理员账号及其超级管理员授权。
 package bootstrap
 
 import (
@@ -15,7 +15,7 @@ import (
 	"github.com/nightelforc/base-admin-core/backend/pkg/password"
 )
 
-// Deps are the collaborators the bootstrap needs.
+// Deps 是引导流程所需的协作组件。
 type Deps struct {
 	Users  *repository.UserRepository
 	Roles  *repository.RoleRepository
@@ -24,9 +24,8 @@ type Deps struct {
 	Log    *slog.Logger
 }
 
-// Run makes sure the account configured through BOOTSTRAP_* exists and holds
-// the super administrator role. It is idempotent and never overwrites an
-// existing password.
+// Run 确保通过 BOOTSTRAP_* 配置的账号存在，并持有超级管理员角色。
+// 该操作是幂等的，且绝不覆盖已存在的密码。
 func Run(ctx context.Context, deps Deps) error {
 	username := strings.TrimSpace(deps.Config.AdminUsername)
 	if username == "" {
@@ -109,8 +108,8 @@ func Run(ctx context.Context, deps Deps) error {
 		}
 	}
 
-	// A configured password is already known to the operator; only a generated
-	// one has to be surfaced, and only once.
+	// 已配置的密码对运维人员而言是已知的；只有自动生成的密码
+	// 才需要输出，且只输出一次。
 	if generated {
 		deps.Log.Warn("bootstrap admin created with a generated password, change it after the first login",
 			"username", username, "password", secret)

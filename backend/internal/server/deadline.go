@@ -45,8 +45,8 @@ func newDeadlineHandler(next http.Handler, timeout time.Duration, log *slog.Logg
 				"path", r.URL.Path,
 				"timeout", timeout,
 			}
-			// RequestIDMiddleware writes the id on the response, so this warning
-			// can carry the same correlation id as the access line.
+			// RequestIDMiddleware 会把请求 ID 写到响应头上，因此这条告警可以
+			// 携带与访问日志行相同的关联 ID。
 			if id := w.Header().Get(middleware.RequestIDHeader); id != "" {
 				attrs = append(attrs, "request_id", id)
 			}

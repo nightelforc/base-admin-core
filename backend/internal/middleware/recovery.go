@@ -11,10 +11,9 @@ import (
 	"github.com/nightelforc/base-admin-core/backend/pkg/response"
 )
 
-// Recovery converts panics into a logged 500 envelope instead of a dropped
-// connection, keeping the audit middleware able to record the request. The
-// panic line goes through the request-scoped logger installed by AccessLog, so
-// it carries the same request_id as the access line.
+// Recovery 把 panic 转换成记录日志的 500 响应信封，而不是直接断开连接，
+// 从而使审计中间件仍能记录该请求。panic 信息经由 AccessLog 安装的请求级
+// 日志器输出，因此与访问日志行携带相同的 request_id。
 func Recovery() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		defer func() {

@@ -12,23 +12,30 @@ import (
 	"github.com/nightelforc/base-admin-core/backend/pkg/session"
 )
 
-// Authenticator resolves the bearer token of a request into a Principal.
+// Authenticator 把请求携带的 bearer 令牌解析为 Principal。
 type Authenticator struct {
 	tokens   *jwt.Manager
 	sessions *session.Store
 	users    *repository.UserRepository
 }
 
-// NewAuthenticator wires the token, session and account lookups.
+// NewAuthenticator 装配令牌、会话与账号查询。
 func NewAuthenticator(tokens *jwt.Manager, sessions *session.Store, users *repository.UserRepository) *Authenticator {
 	return &Authenticator{tokens: tokens, sessions: sessions, users: users}
 }
 
-// Middleware rejects unauthenticated requests and publishes the Principal.
+// Middleware 拒绝未认证的请求，并把 Principal 写入上下文。
 //
-// The session record is the authority, not the token: a token whose session was
-// revoked (logout, password change, account disabled) stops working
-// immediately, even though its signature is still valid.
+// 判权链路（任何一步失败都立即中止）：
+//  1. 解析 bearer 令牌；
+//  2. 用令牌里的会话 ID 查 Redis，会话不存在即视为已登出；
+//  3. 校验会话与令牌属于同一账号；
+//  4. 查账号，确认仍然存在且处于启用状态；
+//  5. 查角色，命中 super_admin 就短路，不再查权限码；
+//  6. 否则查权限码集合，交给 RequirePermission 逐接口判断。
+//
+// 会话记录才是权威来源，而不是令牌：会话被撤销（退出登录、修改密码、账号被
+// 禁用）后，即使令牌签名仍然有效，也会立即失效。
 func (a *Authenticator) Middleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		token, ok := bearerToken(c)
@@ -94,6 +101,7 @@ func (a *Authenticator) Middleware() gin.HandlerFunc {
 			}
 		}
 
+		// 超管短路：不再查权限码，Principal.Can 直接返回 true。
 		if !principal.SuperAdmin {
 			codes, err := a.users.PermissionCodes(c.Request.Context(), user.ID)
 			if err != nil {
@@ -125,7 +133,9 @@ func bearerToken(c *gin.Context) (string, bool) {
 	return token, true
 }
 
-// RequirePermission refuses the request unless the caller holds a code.
+// RequirePermission 在调用方不持有指定权限码时拒绝请求。
+//
+// 每个写接口都单独挂码；前端的按钮隐藏只是体验，不能替代这里的判断。
 func RequirePermission(code string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		principal, ok := CurrentPrincipal(c)

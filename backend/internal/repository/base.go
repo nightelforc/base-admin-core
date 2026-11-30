@@ -1,6 +1,6 @@
-// Package repository is the only layer that talks to the database. It exposes
-// intent-revealing methods (one per query) and never leaks *gorm.DB to callers,
-// so services stay independent from the ORM.
+// Package repository 是唯一直接访问数据库的层。它对外暴露语义明确的方法
+// （每个查询一个），且从不把 *gorm.DB 泄露给调用方，因此服务层与 ORM
+// 保持独立。
 package repository
 
 import (
@@ -15,9 +15,8 @@ import (
 	"github.com/nightelforc/base-admin-core/backend/pkg/apperr"
 )
 
-// tableNames holds the fully qualified (prefixed) table names. They are derived
-// from GORM's naming strategy once at start-up and reused by hand-written joins,
-// which cannot rely on the ORM's automatic prefixing.
+// tableNames 保存带前缀的完整表名。它们在启动时从 GORM 的命名策略推导一次，
+// 供手写 join 复用——手写 join 无法依赖 ORM 的自动加前缀。
 type tableNames struct {
 	users         string
 	roles         string
@@ -28,15 +27,15 @@ type tableNames struct {
 	operationLogs string
 }
 
-// Base carries the shared dependencies of every repository.
+// Base 承载每个仓储共享的依赖。
 type Base struct {
 	db     *gorm.DB
 	tables tableNames
 	prefix string
 }
 
-// NewBase builds the repository base, resolving prefixed table names from the
-// GORM schema so the DB_TABLE_PREFIX setting is honoured everywhere.
+// NewBase 构造仓储基座，从 GORM schema 解析出带前缀的表名，
+// 让 DB_TABLE_PREFIX 配置在所有地方都生效。
 func NewBase(db *gorm.DB) Base {
 	tables := tableNames{}
 	assign := func(target *string, value any) {
@@ -61,29 +60,29 @@ func NewBase(db *gorm.DB) Base {
 	return Base{db: db, tables: tables, prefix: prefix}
 }
 
-// WithTx returns a copy of the base bound to a transaction.
+// WithTx 返回绑定到事务的基座副本。
 func (b Base) WithTx(tx *gorm.DB) Base {
 	return Base{db: tx, tables: b.tables, prefix: b.prefix}
 }
 
-// Transaction runs fn inside a database transaction, rolling back on error.
+// Transaction 在数据库事务中执行 fn，出错时回滚。
 func (b Base) Transaction(ctx context.Context, fn func(tx Base) error) error {
 	return b.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		return fn(b.WithTx(tx))
 	})
 }
 
-// DB exposes the request-scoped GORM handle to sub-packages of repository.
+// DB 把请求作用域的 GORM 句柄暴露给 repository 的子包。
 func (b Base) DB(ctx context.Context) *gorm.DB { return b.db.WithContext(ctx) }
 
-// Tables exposes the resolved table names to sub-packages of repository.
+// Tables 把解析好的表名暴露给 repository 的子包。
 func (b Base) Tables() tableNames { return b.tables }
 
-// Table prefixes an application table that has no model, such as the seed
-// bookkeeping table, using the same strategy as the modelled tables.
+// Table 给没有模型的业务表（例如 seed 记账表）加前缀，
+// 使用与有模型的表相同的命名策略。
 func (b Base) Table(name string) string { return b.prefix + name }
 
-// translate converts GORM errors into application errors.
+// translate 把 GORM 错误转换成应用错误。
 func translate(err error, notFound *apperr.Error) error {
 	if err == nil {
 		return nil
@@ -97,7 +96,7 @@ func translate(err error, notFound *apperr.Error) error {
 	return apperr.ErrInternal.Wrap(err)
 }
 
-// hasSQLState reports whether err carries the given PostgreSQL SQLSTATE.
+// hasSQLState 报告 err 是否携带给定的 PostgreSQL SQLSTATE。
 func hasSQLState(err error, code string) bool {
 	if err == nil {
 		return false
@@ -110,17 +109,17 @@ func hasSQLState(err error, code string) bool {
 	return false
 }
 
-// isUniqueViolation reports whether err is a PostgreSQL unique-constraint
-// violation (SQLSTATE 23505).
+// isUniqueViolation 报告 err 是否为 PostgreSQL 唯一约束冲突
+// （SQLSTATE 23505）。
 func isUniqueViolation(err error) bool { return hasSQLState(err, "23505") }
 
-// Page is the pagination window understood by repositories.
+// Page 是仓储理解的分页窗口。
 type Page struct {
 	Offset int
 	Limit  int
 }
 
-// Normalize clamps the window to sane bounds.
+// Normalize 把窗口收敛到合理边界。
 func (p Page) Normalize() Page {
 	if p.Limit <= 0 {
 		p.Limit = 20

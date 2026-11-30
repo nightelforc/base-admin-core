@@ -7,7 +7,7 @@ import (
 	"github.com/nightelforc/base-admin-core/backend/internal/model"
 )
 
-// Count returns the number of accounts (soft-deleted rows excluded).
+// Count 返回账号数量（不含软删除行）。
 func (r *UserRepository) Count(ctx context.Context) (int64, error) {
 	var total int64
 	if err := r.DB(ctx).Model(&model.User{}).Count(&total).Error; err != nil {
@@ -16,7 +16,7 @@ func (r *UserRepository) Count(ctx context.Context) (int64, error) {
 	return total, nil
 }
 
-// CountByStatus returns how many accounts are enabled or disabled.
+// CountByStatus 返回启用或禁用的账号数量。
 func (r *UserRepository) CountByStatus(ctx context.Context, status int16) (int64, error) {
 	var total int64
 	if err := r.DB(ctx).Model(&model.User{}).Where("status = ?", status).Count(&total).Error; err != nil {
@@ -25,8 +25,8 @@ func (r *UserRepository) CountByStatus(ctx context.Context, status int16) (int64
 	return total, nil
 }
 
-// CountEnabledByRoleID counts enabled accounts holding a given role. It backs
-// the "never remove the last super administrator" invariant.
+// CountEnabledByRoleID 统计持有指定角色的启用账号数。它支撑
+// “绝不移除最后一个超级管理员”这一不变式。
 func (r *UserRepository) CountEnabledByRoleID(ctx context.Context, roleID int64) (int64, error) {
 	var total int64
 	err := r.DB(ctx).
@@ -40,7 +40,7 @@ func (r *UserRepository) CountEnabledByRoleID(ctx context.Context, roleID int64)
 	return total, nil
 }
 
-// Count returns the number of roles.
+// Count 返回角色数量。
 func (r *RoleRepository) Count(ctx context.Context) (int64, error) {
 	var total int64
 	if err := r.DB(ctx).Model(&model.Role{}).Count(&total).Error; err != nil {
@@ -49,7 +49,7 @@ func (r *RoleRepository) Count(ctx context.Context) (int64, error) {
 	return total, nil
 }
 
-// Count returns the number of menu entries, buttons included.
+// Count 返回菜单条目数量（含按钮）。
 func (r *MenuRepository) Count(ctx context.Context) (int64, error) {
 	var total int64
 	if err := r.DB(ctx).Model(&model.Menu{}).Count(&total).Error; err != nil {
@@ -58,8 +58,8 @@ func (r *MenuRepository) Count(ctx context.Context) (int64, error) {
 	return total, nil
 }
 
-// AllPermissionCodes lists every distinct permission code the catalog defines.
-// It is what a super administrator receives instead of an enumerated grant.
+// AllPermissionCodes 列出权限目录中所有不重复的权限码。
+// 超级管理员拿到的是它，而不是逐条枚举的授权。
 func (r *MenuRepository) AllPermissionCodes(ctx context.Context) ([]string, error) {
 	codes := make([]string, 0, 32)
 	err := r.DB(ctx).
@@ -74,7 +74,7 @@ func (r *MenuRepository) AllPermissionCodes(ctx context.Context) ([]string, erro
 	return codes, nil
 }
 
-// TrendPoint is one day of the login activity series.
+// TrendPoint 是登录活跃度序列中的一天。
 type TrendPoint struct {
 	Date    string `gorm:"column:date" json:"date"`
 	Total   int64  `gorm:"column:total" json:"total"`
@@ -82,7 +82,7 @@ type TrendPoint struct {
 	Failed  int64  `gorm:"column:failed" json:"failed"`
 }
 
-// LoginTrend aggregates login attempts per day since the given instant.
+// LoginTrend 按天聚合给定时刻以来的登录尝试。
 func (r *LogRepository) LoginTrend(ctx context.Context, since time.Time) ([]TrendPoint, error) {
 	points := make([]TrendPoint, 0, 7)
 	err := r.DB(ctx).

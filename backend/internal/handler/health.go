@@ -17,12 +17,12 @@ type Pinger interface {
 	Ping(ctx context.Context) error
 }
 
-// Health answers liveness probes: the process is up and serving requests.
+// Health 响应存活探针：进程已启动并能处理请求。
 func (h *Handler) Health(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"status": "ok", "time": time.Now().UTC()})
 }
 
-// Readiness answers readiness probes by touching both datastores.
+// Readiness 通过探测两个数据存储来响应就绪探针。
 func Readiness(db *gorm.DB, cache Pinger) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 3*time.Second)

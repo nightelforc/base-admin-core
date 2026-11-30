@@ -7,7 +7,7 @@ import (
 	"github.com/nightelforc/base-admin-core/backend/internal/repository"
 )
 
-// LoginLogItem is one authentication audit row.
+// LoginLogItem 是一条认证审计记录。
 type LoginLogItem struct {
 	ID        int64     `json:"id"`
 	UserID    int64     `json:"userId"`
@@ -19,7 +19,7 @@ type LoginLogItem struct {
 	CreatedAt time.Time `json:"createdAt"`
 }
 
-// OperationLogItem is one mutating-request audit row.
+// OperationLogItem 是一条写操作请求的审计记录。
 type OperationLogItem struct {
 	ID          int64     `json:"id"`
 	UserID      int64     `json:"userId"`
@@ -34,7 +34,7 @@ type OperationLogItem struct {
 	CreatedAt   time.Time `json:"createdAt"`
 }
 
-// LogQuery filters the audit lists.
+// LogQuery 用于筛选审计列表。
 type LogQuery struct {
 	Keyword  string
 	UserID   int64
@@ -45,18 +45,17 @@ type LogQuery struct {
 	PageSize int
 }
 
-// LogService reads the audit trails written by the authentication flow and the
-// operation middleware.
+// LogService 读取认证流程与操作中间件写入的审计记录。
 type LogService struct {
 	logs *repository.LogRepository
 }
 
-// NewLogService wires the audit queries.
+// NewLogService 装配审计查询。
 func NewLogService(logs *repository.LogRepository) *LogService {
 	return &LogService{logs: logs}
 }
 
-// ListLogin returns one page of login attempts.
+// ListLogin 返回一页登录尝试记录。
 func (s *LogService) ListLogin(ctx context.Context, query LogQuery) ([]LoginLogItem, int64, error) {
 	entries, total, err := s.logs.ListLogin(ctx, repository.LogFilter{
 		Keyword: query.Keyword,
@@ -86,7 +85,7 @@ func (s *LogService) ListLogin(ctx context.Context, query LogQuery) ([]LoginLogI
 	return items, total, nil
 }
 
-// ListOperation returns one page of mutating API calls.
+// ListOperation 返回一页写操作 API 调用记录。
 func (s *LogService) ListOperation(ctx context.Context, query LogQuery) ([]OperationLogItem, int64, error) {
 	entries, total, err := s.logs.ListOperation(ctx, repository.LogFilter{
 		Keyword: query.Keyword,

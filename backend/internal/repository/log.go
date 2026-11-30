@@ -11,15 +11,15 @@ import (
 	"github.com/nightelforc/base-admin-core/backend/pkg/apperr"
 )
 
-// LogRepository persists login and operation audit trails.
+// LogRepository 持久化登录与操作审计流水。
 type LogRepository struct {
 	Base
 }
 
-// NewLogRepository builds a log repository.
+// NewLogRepository 构造日志仓储。
 func NewLogRepository(base Base) *LogRepository { return &LogRepository{Base: base} }
 
-// LogFilter narrows an audit-log listing.
+// LogFilter 收窄审计日志列表的筛选条件。
 type LogFilter struct {
 	Keyword string
 	UserID  int64
@@ -29,7 +29,7 @@ type LogFilter struct {
 	Page    Page
 }
 
-// CreateLogin inserts a login attempt record.
+// CreateLogin 插入一条登录尝试记录。
 func (r *LogRepository) CreateLogin(ctx context.Context, entry *model.LoginLog) error {
 	if err := r.DB(ctx).Create(entry).Error; err != nil {
 		return apperr.ErrInternal.Wrap(err)
@@ -37,7 +37,7 @@ func (r *LogRepository) CreateLogin(ctx context.Context, entry *model.LoginLog) 
 	return nil
 }
 
-// CreateOperation inserts an operation record.
+// CreateOperation 插入一条操作记录。
 func (r *LogRepository) CreateOperation(ctx context.Context, entry *model.OperationLog) error {
 	if err := r.DB(ctx).Create(entry).Error; err != nil {
 		return apperr.ErrInternal.Wrap(err)
@@ -45,7 +45,7 @@ func (r *LogRepository) CreateOperation(ctx context.Context, entry *model.Operat
 	return nil
 }
 
-// ListLogin returns one page of login attempts.
+// ListLogin 返回一页登录尝试。
 func (r *LogRepository) ListLogin(ctx context.Context, filter LogFilter) ([]*model.LoginLog, int64, error) {
 	page := filter.Page.Normalize()
 
@@ -82,7 +82,7 @@ func (r *LogRepository) ListLogin(ctx context.Context, filter LogFilter) ([]*mod
 	return entries, total, nil
 }
 
-// ListOperation returns one page of operation records.
+// ListOperation 返回一页操作记录。
 func (r *LogRepository) ListOperation(ctx context.Context, filter LogFilter) ([]*model.OperationLog, int64, error) {
 	page := filter.Page.Normalize()
 
@@ -116,7 +116,7 @@ func (r *LogRepository) ListOperation(ctx context.Context, filter LogFilter) ([]
 	return entries, total, nil
 }
 
-// CountLoginsSince counts login attempts newer than the given instant.
+// CountLoginsSince 统计晚于给定时刻的登录尝试数。
 func (r *LogRepository) CountLoginsSince(ctx context.Context, since time.Time) (int64, error) {
 	var total int64
 	if err := r.DB(ctx).Model(&model.LoginLog{}).Where("created_at >= ?", since).Count(&total).Error; err != nil {
@@ -125,7 +125,7 @@ func (r *LogRepository) CountLoginsSince(ctx context.Context, since time.Time) (
 	return total, nil
 }
 
-// CountLoginFailuresSince counts failed login attempts newer than the instant.
+// CountLoginFailuresSince 统计晚于给定时刻的登录失败次数。
 func (r *LogRepository) CountLoginFailuresSince(ctx context.Context, since time.Time) (int64, error) {
 	var total int64
 	if err := r.DB(ctx).Model(&model.LoginLog{}).
@@ -135,7 +135,7 @@ func (r *LogRepository) CountLoginFailuresSince(ctx context.Context, since time.
 	return total, nil
 }
 
-// CountOperationsSince counts operation records newer than the instant.
+// CountOperationsSince 统计晚于给定时刻的操作记录数。
 func (r *LogRepository) CountOperationsSince(ctx context.Context, since time.Time) (int64, error) {
 	var total int64
 	if err := r.DB(ctx).Model(&model.OperationLog{}).Where("created_at >= ?", since).Count(&total).Error; err != nil {

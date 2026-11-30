@@ -13,8 +13,7 @@ import (
 	"github.com/nightelforc/base-admin-core/backend/internal/middleware"
 )
 
-// Server owns the http.Server and the background writers that must be drained
-// before the process exits.
+// Server 持有 http.Server 以及必须在进程退出前排空的各后台写入器。
 type Server struct {
 	http            *http.Server
 	log             *slog.Logger
@@ -22,8 +21,7 @@ type Server struct {
 	shutdownTimeout time.Duration
 }
 
-// New assembles the server. Timeouts come from configuration so a deployment
-// can tune them without a rebuild.
+// New 组装服务器。各项超时来自配置，部署时无需重新编译即可调整。
 //
 // 请求时限以 context 截止时间的形式注入（见 newDeadlineHandler）：响应不经过
 // 任何缓冲，处理器与长连接都能自由写入，超时响应由处理器自己决定。
@@ -43,8 +41,8 @@ func New(cfg *config.Config, engine *gin.Engine, log *slog.Logger, operations *m
 	}
 }
 
-// Run serves until ctx is cancelled, then shuts down gracefully: in-flight
-// requests get the configured grace period and queued audit entries are flushed.
+// Run 提供服务直到 ctx 被取消，随后优雅关闭：在途请求获得配置的宽限期，
+// 排队中的审计记录会被刷出。
 func (s *Server) Run(ctx context.Context) error {
 	errCh := make(chan error, 1)
 

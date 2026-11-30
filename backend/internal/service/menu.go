@@ -218,6 +218,14 @@ func (s *MenuService) Routes(ctx context.Context, userID int64) ([]*Route, error
 	return buildRoutes(routable), nil
 }
 
+// normalize 校验并规范化菜单输入。规则按节点类型区分：
+//
+//   - catalog：path 必须以 / 开头，component 与 permission 一律清空；
+//   - menu：path 与 component 都要以 / 开头；permission 可空，非空时动作必须是 list；
+//   - button：必须挂在非按钮节点下，permission 必填且动作不能是 list，不产生路由；
+//   - embedded/link：link 必须是 http(s) 地址，path 缺省补 /external/<name>，permission 清空。
+//
+// 名称全局唯一；上级不能是自身，也不能形成环。
 func (s *MenuService) normalize(ctx context.Context, id int64, in MenuInput) (*model.Menu, error) {
 	menuType := strings.TrimSpace(in.Type)
 	if !model.IsValidMenuType(menuType) {

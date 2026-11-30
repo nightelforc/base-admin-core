@@ -28,8 +28,14 @@ const (
 	MenuTypeLink     = "link"     // 新标签页打开的外链
 )
 
-// API 层校验的权限码。数据库把同样的字符串存在按钮菜单上，
-// 因此角色被授予按钮，也就同时获得了对应的接口权限。
+// API 层校验的权限码。数据库把同样的字符串存在菜单节点上：
+// 页面节点通常带 `xxx:list`，按钮节点带具体动作；角色勾中节点就得到对应的接口权限。
+//
+// 三条约定：
+//   - 能看不等于能导，export 单独成码；
+//   - 码允许在多个节点上重复（两个日志页共用 system:log:list），
+//     所以 permission 没有唯一索引；
+//   - 这里只是给路由和业务代码用的常量，真正的权限集合来自数据库授权。
 const (
 	PermUserList          = "system:user:list"
 	PermUserCreate        = "system:user:create"

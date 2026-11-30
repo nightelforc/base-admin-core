@@ -173,6 +173,8 @@ func (r *UserRepository) CountByRoleID(ctx context.Context, roleID int64) (int64
 }
 
 // RolesOfUser 返回账号身上启用中的角色。
+// 过滤 status 是有意为之：停用或软删的角色必须立刻失去效果，
+// 不能等到 token 过期才失效。
 func (r *UserRepository) RolesOfUser(ctx context.Context, userID int64) ([]*model.Role, error) {
 	roles := make([]*model.Role, 0, 4)
 	err := r.DB(ctx).
@@ -262,6 +264,9 @@ func (r *UserRepository) ReplaceRoles(ctx context.Context, userID int64, roleIDs
 }
 
 // PermissionCodes 返回账号通过角色获得的去重权限码。
+//
+// 必须 JOIN roles 并带上 status 与 deleted_at 条件：否则被停用或软删的角色
+// 仍会继续贡献权限码，停用角色就无法即时收权。
 func (r *UserRepository) PermissionCodes(ctx context.Context, userID int64) ([]string, error) {
 	codes := make([]string, 0, 16)
 	err := r.DB(ctx).

@@ -10,9 +10,8 @@ import (
 	"github.com/nightelforc/base-admin-core/backend/internal/config"
 )
 
-// CORS implements a strict, explicit allow-list based policy. A wildcard
-// origin cannot be combined with credentials, which the configuration package
-// rejects in production.
+// CORS 实现严格的显式白名单策略。通配来源不能与凭证同时使用，配置包在生产
+// 环境会拒绝这种组合。
 func CORS(cfg config.CORS) gin.HandlerFunc {
 	allowAll := hasWildcard(cfg.AllowedOrigins)
 	origins := make(map[string]struct{}, len(cfg.AllowedOrigins))

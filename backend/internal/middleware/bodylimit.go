@@ -6,8 +6,8 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// BodyLimit caps the size of request bodies so a single client cannot exhaust
-// memory. Larger payloads fail with 413 before any handler runs.
+// BodyLimit 限制请求体大小，避免单个客户端耗尽内存。超限的请求会在进入任何
+// 接口处理之前以 413 失败。
 func BodyLimit(maxBytes int64) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if c.Request.Body != nil && maxBytes > 0 {

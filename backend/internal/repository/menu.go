@@ -26,6 +26,7 @@ func (r *MenuRepository) ListAll(ctx context.Context) ([]*model.Menu, error) {
 }
 
 // ListForUser 返回账号通过角色获得且处于启用状态的菜单。
+// 同样要 JOIN roles 过滤状态：停用的角色不能再撑起菜单树。
 func (r *MenuRepository) ListForUser(ctx context.Context, userID int64) ([]*model.Menu, error) {
 	menus := make([]*model.Menu, 0, 32)
 	err := r.DB(ctx).

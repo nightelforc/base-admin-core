@@ -54,7 +54,7 @@ func (r menuRequest) toInput() service.MenuInput {
 	}
 }
 
-// MenuTree returns the whole menu tree for management screens.
+// MenuTree 返回管理界面使用的完整菜单树。
 func (h *Handler) MenuTree(c *gin.Context) {
 	tree, err := h.Menus.Tree(c.Request.Context())
 	if err != nil {
@@ -64,7 +64,7 @@ func (h *Handler) MenuTree(c *gin.Context) {
 	response.OK(c, tree)
 }
 
-// CreateMenu creates a menu entry.
+// CreateMenu 新建一条菜单。
 func (h *Handler) CreateMenu(c *gin.Context) {
 	var request menuRequest
 	if err := response.BindJSON(c, &request); err != nil {
@@ -80,7 +80,7 @@ func (h *Handler) CreateMenu(c *gin.Context) {
 	response.Created(c, gin.H{"id": id})
 }
 
-// UpdateMenu edits a menu entry.
+// UpdateMenu 修改一条菜单。
 func (h *Handler) UpdateMenu(c *gin.Context) {
 	id, err := idParam(c)
 	if err != nil {
@@ -101,7 +101,7 @@ func (h *Handler) UpdateMenu(c *gin.Context) {
 	response.NoContent(c)
 }
 
-// DeleteMenu removes a leaf menu entry.
+// DeleteMenu 删除一条叶子菜单。
 func (h *Handler) DeleteMenu(c *gin.Context) {
 	id, err := idParam(c)
 	if err != nil {

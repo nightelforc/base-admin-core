@@ -1,6 +1,5 @@
-// Package service holds the application's use cases. Handlers translate HTTP
-// into these calls and render the result; repositories stay unaware of the
-// transport. Business rules (RBAC, ownership, invariants) belong here.
+// Package service 承载应用的用例层。Handler 把 HTTP 请求转换成这里的调用并渲染结果；
+// repository 不感知传输层。业务规则（RBAC、归属关系、不变量）都属于这一层。
 package service
 
 import (
@@ -18,7 +17,7 @@ import (
 	"github.com/nightelforc/base-admin-core/backend/pkg/session"
 )
 
-// TokenPair is what the client stores after a successful login or refresh.
+// TokenPair 是登录或刷新成功后由客户端保存的令牌对。
 type TokenPair struct {
 	AccessToken  string `json:"accessToken"`
 	RefreshToken string `json:"refreshToken"`
@@ -26,8 +25,8 @@ type TokenPair struct {
 	ExpiresIn    int64  `json:"expiresIn"`
 }
 
-// Profile is the authenticated identity, shaped after what the frontend store
-// expects (userId/username/realName/roles/homePath).
+// Profile 是已认证的身份信息，字段结构对齐前端 store 的期望（包含
+// userId、username、realName、roles、homePath 等字段）。
 type Profile struct {
 	UserID   int64    `json:"userId"`
 	Username string   `json:"username"`
@@ -40,11 +39,10 @@ type Profile struct {
 	HomePath string   `json:"homePath"`
 }
 
-// HomePath is the landing route of the workspace dashboard.
+// HomePath 是工作台仪表盘的落地路由。
 const HomePath = "/dashboard/workspace"
 
-// AuthService implements sign-in, token rotation and self-service account
-// management.
+// AuthService 实现登录、令牌轮换和账号自助管理。
 type AuthService struct {
 	users    *repository.UserRepository
 	logs     *repository.LogRepository
@@ -55,7 +53,7 @@ type AuthService struct {
 	now      func() time.Time
 }
 
-// AuthDeps groups the collaborators of AuthService.
+// AuthDeps 汇总 AuthService 的协作组件。
 type AuthDeps struct {
 	Users    *repository.UserRepository
 	Logs     *repository.LogRepository
@@ -65,7 +63,7 @@ type AuthDeps struct {
 	Throttle *throttle.Limiter
 }
 
-// NewAuthService wires the authentication use cases.
+// NewAuthService 装配认证相关的用例。
 func NewAuthService(deps AuthDeps) *AuthService {
 	return &AuthService{
 		users:    deps.Users,
@@ -78,8 +76,7 @@ func NewAuthService(deps AuthDeps) *AuthService {
 	}
 }
 
-// LoginInput carries the credentials plus the request context recorded in the
-// audit trail.
+// LoginInput 携带凭证以及需要记录到审计日志中的请求上下文。
 type LoginInput struct {
 	Username  string
 	Password  string
@@ -87,10 +84,10 @@ type LoginInput struct {
 	UserAgent string
 }
 
-// Login verifies credentials, opens a session and returns a token pair.
+// Login 校验凭证、创建会话并返回令牌对。
 //
-// Every attempt is written to the login audit log, successful or not, and
-// failures feed the per username/IP throttle so online guessing is bounded.
+// 每次尝试（无论成功与否）都会写入登录审计日志；失败会累加到按用户名/IP
+// 的限流器中，使在线猜测受到约束。
 func (s *AuthService) Login(ctx context.Context, in LoginInput) (*TokenPair, error) {
 	username := strings.TrimSpace(in.Username)
 	if username == "" || in.Password == "" {
@@ -158,9 +155,8 @@ func (s *AuthService) Login(ctx context.Context, in LoginInput) (*TokenPair, err
 	return pair, nil
 }
 
-// Refresh rotates a valid refresh token into a new pair. The session record is
-// authoritative: a revoked session cannot be refreshed even if the token itself
-// has not expired yet.
+// Refresh 把有效的刷新令牌轮换为新的令牌对。会话记录是权威依据：
+// 即使令牌本身尚未过期，已撤销的会话也不能刷新。
 func (s *AuthService) Refresh(ctx context.Context, refreshToken string) (*TokenPair, error) {
 	claims, err := s.tokens.Parse(refreshToken, jwt.TypeRefresh)
 	if err != nil {
@@ -191,7 +187,7 @@ func (s *AuthService) Refresh(ctx context.Context, refreshToken string) (*TokenP
 	return s.issueTokenPair(user, claims.SessionID)
 }
 
-// Logout revokes the session behind the presented access token.
+// Logout 撤销所出示访问令牌背后的会话。
 func (s *AuthService) Logout(ctx context.Context, sessionID string) error {
 	if sessionID == "" {
 		return nil
@@ -199,7 +195,7 @@ func (s *AuthService) Logout(ctx context.Context, sessionID string) error {
 	return s.sessions.Delete(ctx, sessionID)
 }
 
-// Profile returns the identity of the current user for the frontend store.
+// Profile 返回当前用户的身份信息，供前端 store 使用。
 func (s *AuthService) Profile(ctx context.Context, userID int64) (*Profile, error) {
 	user, err := s.users.FindByID(ctx, userID)
 	if err != nil {
@@ -229,7 +225,7 @@ func (s *AuthService) Profile(ctx context.Context, userID int64) (*Profile, erro
 	}, nil
 }
 
-// UpdateProfile changes the self-service editable fields.
+// UpdateProfile 修改允许用户自助编辑的字段。
 func (s *AuthService) UpdateProfile(ctx context.Context, userID int64, nickname, email, phone string) (*Profile, error) {
 	if err := s.users.UpdateFields(ctx, userID, map[string]any{
 		"nickname": strings.TrimSpace(nickname),
@@ -241,8 +237,8 @@ func (s *AuthService) UpdateProfile(ctx context.Context, userID int64, nickname,
 	return s.Profile(ctx, userID)
 }
 
-// ChangePassword verifies the current password, stores the new hash and revokes
-// every session so other devices are signed out.
+// ChangePassword 校验当前密码、保存新哈希，并撤销全部会话，
+// 让其他设备上的登录一并失效。
 func (s *AuthService) ChangePassword(ctx context.Context, userID int64, current, next string) error {
 	user, err := s.users.FindByID(ctx, userID)
 	if err != nil {
@@ -289,7 +285,7 @@ func (s *AuthService) issueTokenPair(user *model.User, sessionID string) (*Token
 
 func (s *AuthService) fail(ctx context.Context, userID int64, username string, in LoginInput, message string) {
 	if err := s.throttle.Fail(ctx, username, in.IP); err != nil {
-		// A throttle outage must not turn a wrong password into a 500.
+		// 限流器故障不能把密码错误变成 500。
 		_ = err
 	}
 	s.recordLogin(ctx, userID, username, in, false, message)
@@ -305,7 +301,7 @@ func (s *AuthService) recordLogin(ctx context.Context, userID int64, username st
 		Message:   message,
 		CreatedAt: s.now(),
 	}
-	// Auditing must never break the request path.
+	// 审计绝不能中断请求链路。
 	_ = s.logs.CreateLogin(ctx, entry)
 }
 

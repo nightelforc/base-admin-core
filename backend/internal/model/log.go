@@ -2,7 +2,7 @@ package model
 
 import "time"
 
-// LoginLog records one authentication attempt, successful or not.
+// LoginLog 记录一次认证尝试，无论成功与否。
 type LoginLog struct {
 	ID        int64     `gorm:"column:id;primaryKey;autoIncrement" json:"id"`
 	UserID    int64     `gorm:"column:user_id;not null;default:0" json:"userId"`
@@ -14,7 +14,7 @@ type LoginLog struct {
 	CreatedAt time.Time `gorm:"column:created_at;not null" json:"createdAt"`
 }
 
-// OperationLog records one mutating API call.
+// OperationLog 记录一次变更型 API 调用。
 type OperationLog struct {
 	ID          int64     `gorm:"column:id;primaryKey;autoIncrement" json:"id"`
 	UserID      int64     `gorm:"column:user_id;not null;default:0" json:"userId"`

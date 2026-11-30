@@ -16,13 +16,12 @@ import (
 	"github.com/nightelforc/base-admin-core/backend/internal/repository"
 )
 
-// audit redaction: any request body field whose name contains one of these
-// fragments is stored as "***" so credentials never reach the audit table.
+// 审计脱敏：请求体里字段名包含下列任一关键字时，该字段的值统一存为 "***"，
+// 使凭证永远不会进入审计表。
 var sensitiveKeys = []string{"password", "secret", "token", "authorization", "credential"}
 
-// OperationLogger records mutating API calls asynchronously. A bounded queue
-// keeps a slow database from blocking request handling; entries are dropped and
-// reported when the queue is full.
+// OperationLogger 异步记录写操作的接口调用。有界队列可避免慢数据库阻塞
+// 请求处理；队列满时丢弃记录并上报。
 type OperationLogger struct {
 	logs    *repository.LogRepository
 	log     *slog.Logger
@@ -32,7 +31,7 @@ type OperationLogger struct {
 	done    chan struct{}
 }
 
-// NewOperationLogger starts the background writer.
+// NewOperationLogger 启动后台写入协程。
 func NewOperationLogger(logs *repository.LogRepository, log *slog.Logger, enabled bool, bodyLimit int) *OperationLogger {
 	logger := &OperationLogger{
 		logs:    logs,
@@ -48,7 +47,7 @@ func NewOperationLogger(logs *repository.LogRepository, log *slog.Logger, enable
 	return logger
 }
 
-// Close stops accepting entries and waits for the queue to drain.
+// Close 停止接收新记录，并等待队列排空。
 func (o *OperationLogger) Close() {
 	if !o.enabled {
 		return
@@ -57,7 +56,7 @@ func (o *OperationLogger) Close() {
 	<-o.done
 }
 
-// Middleware records method, path, status, latency and a redacted body.
+// Middleware 记录请求方法、路径、状态码、耗时以及脱敏后的请求体。
 func (o *OperationLogger) Middleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if !o.enabled || !isAuditable(c.Request.Method) {
@@ -131,9 +130,8 @@ func isAuditable(method string) bool {
 	}
 }
 
-// redactJSON blanks sensitive fields recursively. Truncated or non-JSON bodies
-// are not stored verbatim: a cut-off JSON fragment can no longer be redacted and
-// would otherwise leak passwords or tokens into the audit table.
+// redactJSON 递归清空敏感字段。被截断或非 JSON 的请求体不会按原文保存：
+// 残缺的 JSON 片段无法再脱敏，否则会把密码或令牌泄露到审计表。
 func redactJSON(raw []byte) string {
 	trimmed := strings.TrimSpace(string(raw))
 	if trimmed == "" {

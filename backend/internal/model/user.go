@@ -6,10 +6,10 @@ import (
 	"gorm.io/gorm"
 )
 
-// User is an administrator account.
+// User 是一个管理员账号。
 //
-// Deleted rows keep their username (the unique index is partial on
-// deleted_at IS NULL), so a deleted account can be recreated with the same name.
+// 已删除的行保留其用户名（唯一索引是 deleted_at IS NULL 上的部分索引），
+// 因此删除后的账号可以用同一个用户名重建。
 type User struct {
 	ID           int64          `gorm:"column:id;primaryKey;autoIncrement" json:"id"`
 	Username     string         `gorm:"column:username;size:64;not null" json:"username"`
@@ -27,10 +27,10 @@ type User struct {
 	DeletedAt    gorm.DeletedAt `gorm:"column:deleted_at" json:"-"`
 }
 
-// IsEnabled reports whether the account may sign in.
+// IsEnabled 报告该账号是否允许登录。
 func (u *User) IsEnabled() bool { return u.Status == StatusEnabled }
 
-// DisplayName returns the nickname, falling back to the username.
+// DisplayName 返回昵称，昵称为空时回落到用户名。
 func (u *User) DisplayName() string {
 	if u.Nickname != "" {
 		return u.Nickname

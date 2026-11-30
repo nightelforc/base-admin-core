@@ -168,6 +168,7 @@ func (r *RoleRepository) MenuIDsOfRole(ctx context.Context, roleID int64) ([]int
 }
 
 // PermissionCodesOfRole 返回角色被授予的去重有效权限码。
+// 提权校验用它计算"新增这个角色会额外带来哪些码"。
 // 提权校验用它拒绝授出调用者自己没有的码（ADR §9.7）。
 func (r *RoleRepository) PermissionCodesOfRole(ctx context.Context, roleID int64) ([]string, error) {
 	codes := make([]string, 0, 16)

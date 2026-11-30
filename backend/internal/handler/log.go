@@ -10,7 +10,7 @@ import (
 	"github.com/nightelforc/base-admin-core/backend/pkg/response"
 )
 
-// logQuery builds a log filter from the request query string.
+// logQuery 根据请求的查询参数构造日志筛选条件。
 func (h *Handler) logQuery(c *gin.Context) (service.LogQuery, error) {
 	page, pageSize := pagination(c)
 
@@ -54,7 +54,7 @@ func (h *Handler) logQuery(c *gin.Context) (service.LogQuery, error) {
 	return query, nil
 }
 
-// ListLoginLogs returns a page of authentication attempts.
+// ListLoginLogs 分页返回登录鉴权记录。
 func (h *Handler) ListLoginLogs(c *gin.Context) {
 	query, err := h.logQuery(c)
 	if err != nil {
@@ -70,7 +70,7 @@ func (h *Handler) ListLoginLogs(c *gin.Context) {
 	response.OK(c, response.NewPage(items, total, query.Page, query.PageSize))
 }
 
-// ListOperationLogs returns a page of audited API calls.
+// ListOperationLogs 分页返回已审计的接口调用记录。
 func (h *Handler) ListOperationLogs(c *gin.Context) {
 	query, err := h.logQuery(c)
 	if err != nil {
@@ -86,7 +86,7 @@ func (h *Handler) ListOperationLogs(c *gin.Context) {
 	response.OK(c, response.NewPage(items, total, query.Page, query.PageSize))
 }
 
-// DashboardOverview returns the counters and seven-day trend of the console.
+// DashboardOverview 返回控制台的统计计数与七日趋势。
 func (h *Handler) DashboardOverview(c *gin.Context) {
 	overview, err := h.Dashboard.Overview(c.Request.Context())
 	if err != nil {
@@ -96,8 +96,8 @@ func (h *Handler) DashboardOverview(c *gin.Context) {
 	response.OK(c, overview)
 }
 
-// parseDate accepts RFC3339 or a plain calendar date, interpreted as local
-// time so date-only filters behave the way an operator expects.
+// parseDate 接受 RFC3339 或纯日期格式，按本地时区解析，使只精确到日的筛选
+// 符合运维人员的直觉。
 func parseDate(raw string) (time.Time, error) {
 	if parsed, err := time.Parse(time.RFC3339, raw); err == nil {
 		return parsed, nil

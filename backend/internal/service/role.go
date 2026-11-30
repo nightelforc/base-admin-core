@@ -225,6 +225,8 @@ func (s *RoleService) AssignMenus(ctx context.Context, actor Actor, id int64, me
 
 	unique := uniqueIDs(menuIDs)
 
+	// 授权是覆盖式替换：先确认每个 ID 都还能查到，
+	// 免得把已删除的菜单写进关联表，留下看不见的脏授权。
 	grantedCodes := make([]string, 0, len(unique))
 	if len(unique) > 0 {
 		found, err := s.menus.ListByIDs(ctx, unique)

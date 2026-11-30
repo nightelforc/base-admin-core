@@ -1,5 +1,5 @@
-// Package server wires the HTTP layer: routing, middleware order and the
-// lifecycle of the underlying http.Server.
+// Package server 装配 HTTP 层：路由、中间件顺序以及底层 http.Server 的
+// 生命周期。
 package server
 
 import (
@@ -16,7 +16,7 @@ import (
 	"github.com/nightelforc/base-admin-core/backend/pkg/redis"
 )
 
-// Dependencies is everything the router needs.
+// Dependencies 是路由所需的全部依赖。
 type Dependencies struct {
 	Config        *config.Config
 	Log           *slog.Logger
@@ -27,16 +27,16 @@ type Dependencies struct {
 	Operations    *middleware.OperationLogger
 }
 
-// NewRouter builds the gin engine with the documented middleware order:
-// request id, access log, recovery, CORS, body limit, then per-group auth.
+// NewRouter 按既定顺序构建 gin 引擎：请求 ID、访问日志、异常恢复、CORS、
+// 请求体大小限制，最后是各组内的鉴权中间件。
 func NewRouter(deps Dependencies) *gin.Engine {
 	gin.SetMode(ginMode(deps.Config.App.Env))
 	gin.DefaultWriter = &logWriter{log: deps.Log}
 	gin.DefaultErrorWriter = &logWriter{log: deps.Log, errorLevel: true}
 
 	router := gin.New()
-	// An empty list means "trust no proxy", so ClientIP() reports the socket
-	// address unless a deployment explicitly names its load balancers.
+	// 空列表表示「不信任任何代理」，此时 ClientIP() 返回连接来源地址，除非
+	// 部署时显式列出自己的负载均衡器。
 	_ = router.SetTrustedProxies(deps.Config.HTTP.TrustedProxies)
 
 	router.Use(
@@ -52,11 +52,11 @@ func NewRouter(deps Dependencies) *gin.Engine {
 
 	api := router.Group("/api/v1")
 
-	// Public endpoints.
+	// 公开接口。
 	api.POST("/auth/login", deps.Handler.Login)
 	api.POST("/auth/refresh", deps.Handler.Refresh)
 
-	// Everything below requires a valid access token.
+	// 以下所有接口都需要有效的访问令牌。
 	secured := api.Group("")
 	secured.Use(deps.Authenticator.Middleware(), deps.Operations.Middleware())
 
@@ -82,7 +82,7 @@ func NewRouter(deps Dependencies) *gin.Engine {
 	roles := secured.Group("/roles")
 	{
 		roles.GET("", middleware.RequirePermission(model.PermRoleList), deps.Handler.ListRoles)
-		// Options feeds the user form, so it only needs the user permissions.
+		// Options 供用户表单使用，因此只需要用户相关权限。
 		roles.GET("/options", middleware.RequirePermission(model.PermUserList), deps.Handler.RoleOptions)
 		roles.POST("", middleware.RequirePermission(model.PermRoleCreate), deps.Handler.CreateRole)
 		roles.PUT("/:id", middleware.RequirePermission(model.PermRoleUpdate), deps.Handler.UpdateRole)
@@ -119,8 +119,8 @@ func ginMode(env string) string {
 	}
 }
 
-// logWriter forwards gin's own diagnostics (route dumps, panics) to slog so
-// every line of the process reaches the same sink in the same format.
+// logWriter 把 gin 自身的诊断输出（路由表、panic）转发到 slog，使进程的
+// 每一行输出都以相同格式进入同一个输出端。
 type logWriter struct {
 	log        *slog.Logger
 	errorLevel bool

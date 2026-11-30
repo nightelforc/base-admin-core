@@ -5,11 +5,11 @@ import (
 	"github.com/google/uuid"
 )
 
-// RequestIDHeader is echoed to clients and written to the logs.
+// RequestIDHeader 会回写给客户端，并写入日志。
 const RequestIDHeader = "X-Request-ID"
 
-// RequestIDMiddleware assigns a correlation id to every request, reusing the
-// inbound header when a gateway already provided one.
+// RequestIDMiddleware 为每个请求分配关联 ID；若网关已提供入站请求头，则复用
+// 该值。
 func RequestIDMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		id := c.GetHeader(RequestIDHeader)

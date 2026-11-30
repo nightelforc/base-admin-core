@@ -304,6 +304,8 @@ func (s *UserService) assertRoleGrant(ctx context.Context, actor Actor, userID i
 		return apperr.ErrProtectedRole.WithMessage("系统只保留一个超级管理员账号，不能将超级管理员角色授予其他账号")
 	}
 
+	// 超管调用者跳过"只能授出自己已有权限"的检查；但上面的单超管规则
+	// 对超管同样生效，所以超管也不能把这个身份授给别的账号。
 	if actor.SuperAdmin {
 		return nil
 	}

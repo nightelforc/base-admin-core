@@ -27,7 +27,7 @@ type passwordRequest struct {
 	NewPassword string `json:"newPassword" binding:"required,min=8,max=72"`
 }
 
-// Login authenticates a user and returns a token pair.
+// Login 校验账号凭证并返回一对令牌。
 func (h *Handler) Login(c *gin.Context) {
 	var request loginRequest
 	if err := response.BindJSON(c, &request); err != nil {
@@ -48,7 +48,7 @@ func (h *Handler) Login(c *gin.Context) {
 	response.OK(c, pair)
 }
 
-// Refresh exchanges a refresh token for a new pair.
+// Refresh 用刷新令牌换取一对新令牌。
 func (h *Handler) Refresh(c *gin.Context) {
 	var request refreshRequest
 	if err := response.BindJSON(c, &request); err != nil {
@@ -64,7 +64,7 @@ func (h *Handler) Refresh(c *gin.Context) {
 	response.OK(c, pair)
 }
 
-// Logout revokes the current session.
+// Logout 注销当前会话。
 func (h *Handler) Logout(c *gin.Context) {
 	principal, err := actor(c)
 	if err != nil {
@@ -79,7 +79,7 @@ func (h *Handler) Logout(c *gin.Context) {
 	response.NoContent(c)
 }
 
-// Profile returns the identity of the current user.
+// Profile 返回当前账号的身份信息。
 func (h *Handler) Profile(c *gin.Context) {
 	principal, err := actor(c)
 	if err != nil {
@@ -95,7 +95,7 @@ func (h *Handler) Profile(c *gin.Context) {
 	response.OK(c, profile)
 }
 
-// UpdateProfile edits the current user's own fields.
+// UpdateProfile 修改当前账号自己的资料字段。
 func (h *Handler) UpdateProfile(c *gin.Context) {
 	principal, err := actor(c)
 	if err != nil {
@@ -117,7 +117,7 @@ func (h *Handler) UpdateProfile(c *gin.Context) {
 	response.OK(c, profile)
 }
 
-// ChangePassword updates the current user's password and revokes other sessions.
+// ChangePassword 更新当前账号的密码，并注销其他会话。
 func (h *Handler) ChangePassword(c *gin.Context) {
 	principal, err := actor(c)
 	if err != nil {
@@ -138,8 +138,7 @@ func (h *Handler) ChangePassword(c *gin.Context) {
 	response.NoContent(c)
 }
 
-// AccessCodes returns the permission codes of the current user, used by the
-// frontend to hide actions the caller cannot perform.
+// AccessCodes 返回当前账号拥有的权限码，前端据此隐藏调用方无权执行的操作。
 func (h *Handler) AccessCodes(c *gin.Context) {
 	principal, err := actor(c)
 	if err != nil {
@@ -155,7 +154,7 @@ func (h *Handler) AccessCodes(c *gin.Context) {
 	response.OK(c, codes)
 }
 
-// RouteMenus returns the route records the frontend router renders.
+// RouteMenus 返回前端路由用于渲染的路由记录。
 func (h *Handler) RouteMenus(c *gin.Context) {
 	principal, err := actor(c)
 	if err != nil {
