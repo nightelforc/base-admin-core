@@ -12,10 +12,10 @@ import (
 	"github.com/nightelforc/base-admin-core/backend/pkg/apperr"
 )
 
-// routeNamePattern matches what vue-router accepts as a route name.
+// routeNamePattern 匹配 vue-router 能接受的路由名。
 var routeNamePattern = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]{1,63}$`)
 
-// MenuItem is one node of the menu management tree; buttons are included.
+// MenuItem 是菜单管理树的一个节点，按钮节点也包含在内。
 type MenuItem struct {
 	ID         int64       `json:"id"`
 	ParentID   int64       `json:"parentId"`
@@ -38,7 +38,7 @@ type MenuItem struct {
 	Children   []*MenuItem `json:"children"`
 }
 
-// MenuInput is the create/update payload.
+// MenuInput 是创建/更新的入参。
 type MenuInput struct {
 	ParentID   int64
 	Type       string
@@ -57,7 +57,7 @@ type MenuInput struct {
 	Status     int16
 }
 
-// RouteMeta mirrors the vben route meta contract.
+// RouteMeta 对齐 vben 的路由 meta 约定。
 type RouteMeta struct {
 	Title      string `json:"title"`
 	Icon       string `json:"icon,omitempty"`
@@ -69,9 +69,8 @@ type RouteMeta struct {
 	IframeSrc  string `json:"iframeSrc,omitempty"`
 }
 
-// Route is a route record the vben router can consume directly: `component` is
-// a view path such as "/system/user/index" (the ".vue" suffix is added by the
-// frontend) or the layout/iframe sentinel.
+// Route 是 vben 路由可直接消费的路由记录：`component` 是视图路径，
+// 例如 "/system/user/index"（".vue" 后缀由前端补上），或布局/iframe 的哨兵值。
 type Route struct {
 	Name      string    `json:"name"`
 	Path      string    `json:"path"`
@@ -81,18 +80,18 @@ type Route struct {
 	Children  []*Route  `json:"children,omitempty"`
 }
 
-// MenuService owns the navigation tree and the permission registry.
+// MenuService 负责导航树和权限注册表。
 type MenuService struct {
 	menus *repository.MenuRepository
 	users *repository.UserRepository
 }
 
-// NewMenuService wires the menu use cases.
+// NewMenuService 组装菜单相关用例。
 func NewMenuService(menus *repository.MenuRepository, users *repository.UserRepository) *MenuService {
 	return &MenuService{menus: menus, users: users}
 }
 
-// Tree returns every menu entry, buttons included, as a tree.
+// Tree 以树形返回全部菜单，按钮节点也包含在内。
 func (s *MenuService) Tree(ctx context.Context) ([]*MenuItem, error) {
 	menus, err := s.menus.ListAll(ctx)
 	if err != nil {
@@ -101,7 +100,7 @@ func (s *MenuService) Tree(ctx context.Context) ([]*MenuItem, error) {
 	return buildMenuTree(menus), nil
 }
 
-// Create registers a menu entry.
+// Create 注册一个菜单节点。
 func (s *MenuService) Create(ctx context.Context, in MenuInput) (int64, error) {
 	menu, err := s.normalize(ctx, 0, in)
 	if err != nil {
@@ -113,8 +112,8 @@ func (s *MenuService) Create(ctx context.Context, in MenuInput) (int64, error) {
 	return menu.ID, nil
 }
 
-// Update edits a menu entry. Built-in nodes keep the fields the seeder owns so a
-// deployment cannot be edited out of shape; only display fields may change.
+// Update 修改菜单节点。内置节点保留 seeder 管辖的字段，
+// 避免部署后被改走样；只有展示字段可以改。
 func (s *MenuService) Update(ctx context.Context, id int64, in MenuInput) error {
 	existing, err := s.menus.FindByID(ctx, id)
 	if err != nil {
@@ -151,8 +150,8 @@ func (s *MenuService) Update(ctx context.Context, id int64, in MenuInput) error 
 	})
 }
 
-// Delete removes a leaf menu. Built-in nodes are owned by the seeder and cannot
-// be deleted from the UI.
+// Delete 删除叶子菜单。内置节点归 seeder 所有，
+// 不能从界面上删除。
 func (s *MenuService) Delete(ctx context.Context, id int64) error {
 	menu, err := s.menus.FindByID(ctx, id)
 	if err != nil {
@@ -172,9 +171,8 @@ func (s *MenuService) Delete(ctx context.Context, id int64) error {
 	return s.menus.Delete(ctx, id)
 }
 
-// PermissionCodesFor returns the permission codes granted to a user. A super
-// administrator receives the whole catalog, since its role is not granted
-// entry by entry.
+// PermissionCodesFor 返回授给用户的权限码。超级管理员的角色
+// 不是逐项授权的，所以它拿到的是全量目录。
 func (s *MenuService) PermissionCodesFor(ctx context.Context, userID int64) ([]string, error) {
 	superAdmin, err := s.users.IsSuperAdmin(ctx, userID)
 	if err != nil {
@@ -186,8 +184,8 @@ func (s *MenuService) PermissionCodesFor(ctx context.Context, userID int64) ([]s
 	return s.users.PermissionCodes(ctx, userID)
 }
 
-// Routes builds the route records visible to a user, ready for the frontend
-// router. Buttons are excluded: they only contribute permission codes.
+// Routes 构建用户可见的路由记录，可直接交给前端路由。
+// 按钮节点不在此列：它们只贡献权限码。
 func (s *MenuService) Routes(ctx context.Context, userID int64) ([]*Route, error) {
 	superAdmin, err := s.users.IsSuperAdmin(ctx, userID)
 	if err != nil {
@@ -337,8 +335,8 @@ func (s *MenuService) normalize(ctx context.Context, id int64, in MenuInput) (*m
 	}, nil
 }
 
-// validatePermissionCode enforces the `{domain}:{resource}:{action}` shape and
-// the closed action set (ADR §4.3).
+// validatePermissionCode 校验 `{域}:{资源}:{动作}` 的形状
+// 和动作闭集（ADR §4.3）。
 func validatePermissionCode(permission string) error {
 	if !model.IsValidPermissionCode(permission) {
 		return apperr.ErrInvalidParams.WithMessage("权限标识格式应为 域:资源:动作（小写字母、数字或中划线，以字母开头），例如 system:user:create")
@@ -350,9 +348,9 @@ func validatePermissionCode(permission string) error {
 	return nil
 }
 
-// assertMenuStructureUnchanged guards the seeder-owned fields of a built-in
-// node. Display fields (title/icon/sort/visible/status/keep_alive/affix_tab)
-// remain editable; redirect does not affect permission and stays editable too.
+// assertMenuStructureUnchanged 守住内置节点中归 seeder 所有的字段。
+// 展示字段（title/icon/sort/visible/status/keep_alive/affix_tab）仍可修改；
+// redirect 不影响权限，同样可改。
 func assertMenuStructureUnchanged(existing, next *model.Menu) error {
 	same := existing.ParentID == next.ParentID &&
 		existing.Type == next.Type &&
@@ -366,8 +364,8 @@ func assertMenuStructureUnchanged(existing, next *model.Menu) error {
 	return apperr.ErrProtectedMenu.WithMessage("内置菜单不允许修改类型、名称、上级、路径、组件或权限标识")
 }
 
-// assertNoCycle walks up from candidateParent and refuses a parent that
-// eventually points back at the menu being edited.
+// assertNoCycle 从 candidateParent 向上追溯，
+// 拒绝最终指回当前菜单的上级。
 func (s *MenuService) assertNoCycle(ctx context.Context, id, candidateParent int64) error {
 	visited := map[int64]struct{}{id: {}}
 	current := candidateParent
@@ -458,8 +456,8 @@ func buildRoutes(menus []*model.Menu) []*Route {
 	finish = func(items []*Route) {
 		for _, item := range items {
 			if len(item.Children) > 0 {
-				// vben deletes the component of any route that has children and
-				// falls back to the first child when no redirect is configured.
+				// vben 会清空任何含子路由的 component，
+				// 未配置 redirect 时回退到第一个子路由。
 				item.Component = ""
 				if item.Redirect == "" && strings.HasPrefix(item.Children[0].Path, "/") {
 					item.Redirect = item.Children[0].Path

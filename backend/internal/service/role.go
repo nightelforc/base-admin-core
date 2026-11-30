@@ -11,11 +11,10 @@ import (
 	"github.com/nightelforc/base-admin-core/backend/pkg/apperr"
 )
 
-// roleCodePattern constrains role codes to what can be embedded in permission
-// codes and JWT claims safely.
+// roleCodePattern 限制角色 code 的字符集，保证它能安全地嵌进权限码和 JWT 声明。
 var roleCodePattern = regexp.MustCompile(`^[a-z][a-z0-9_]{1,63}$`)
 
-// RoleListItem is one row of the role table.
+// RoleListItem 是角色表格的一行。
 type RoleListItem struct {
 	ID          int64     `json:"id"`
 	Code        string    `json:"code"`
@@ -28,14 +27,14 @@ type RoleListItem struct {
 	CreatedAt   time.Time `json:"createdAt"`
 }
 
-// RoleOption is the compact shape used by selects and assignment dialogs.
+// RoleOption 是下拉和分配弹窗使用的精简结构。
 type RoleOption struct {
 	ID   int64  `json:"id"`
 	Code string `json:"code"`
 	Name string `json:"name"`
 }
 
-// RoleInput is the create/update payload.
+// RoleInput 是创建/更新的入参。
 type RoleInput struct {
 	Code        string
 	Name        string
@@ -44,19 +43,19 @@ type RoleInput struct {
 	Status      int16
 }
 
-// RoleService owns roles and their menu grants.
+// RoleService 负责角色及其菜单授权。
 type RoleService struct {
 	roles *repository.RoleRepository
 	users *repository.UserRepository
 	menus *repository.MenuRepository
 }
 
-// NewRoleService wires the role use cases.
+// NewRoleService 组装角色相关用例。
 func NewRoleService(roles *repository.RoleRepository, users *repository.UserRepository, menus *repository.MenuRepository) *RoleService {
 	return &RoleService{roles: roles, users: users, menus: menus}
 }
 
-// List returns one page of roles with their user counts.
+// List 返回一页角色，并带上各自的用户数。
 func (s *RoleService) List(ctx context.Context, keyword string, status *int16, page, pageSize int) ([]RoleListItem, int64, error) {
 	roles, total, err := s.roles.List(ctx, repository.RoleFilter{
 		Keyword: keyword,
@@ -88,7 +87,7 @@ func (s *RoleService) List(ctx context.Context, keyword string, status *int16, p
 	return items, total, nil
 }
 
-// Options lists enabled roles for select inputs.
+// Options 列出启用中的角色，供下拉选择。
 func (s *RoleService) Options(ctx context.Context) ([]RoleOption, error) {
 	roles, err := s.roles.AllEnabled(ctx)
 	if err != nil {
@@ -102,7 +101,7 @@ func (s *RoleService) Options(ctx context.Context) ([]RoleOption, error) {
 	return options, nil
 }
 
-// Create registers a role.
+// Create 注册角色。
 func (s *RoleService) Create(ctx context.Context, in RoleInput) (int64, error) {
 	code := strings.TrimSpace(in.Code)
 	name := strings.TrimSpace(in.Name)
@@ -137,8 +136,8 @@ func (s *RoleService) Create(ctx context.Context, in RoleInput) (int64, error) {
 	return role.ID, nil
 }
 
-// Update edits a role. Built-in roles keep their code and stay enabled so the
-// permission model cannot be broken from the UI.
+// Update 修改角色。内置角色保持 code 不变且始终启用，
+// 避免权限模型被界面操作破坏。
 func (s *RoleService) Update(ctx context.Context, id int64, in RoleInput) error {
 	role, err := s.roles.FindByID(ctx, id)
 	if err != nil {
@@ -178,7 +177,7 @@ func (s *RoleService) Update(ctx context.Context, id int64, in RoleInput) error 
 	return s.roles.UpdateFields(ctx, id, fields)
 }
 
-// Delete removes a role that is neither built in nor assigned to anybody.
+// Delete 删除既非内置、也没有分配给任何人的角色。
 func (s *RoleService) Delete(ctx context.Context, id int64) error {
 	role, err := s.roles.FindByID(ctx, id)
 	if err != nil {
@@ -198,8 +197,8 @@ func (s *RoleService) Delete(ctx context.Context, id int64) error {
 	return s.roles.Delete(ctx, id)
 }
 
-// MenuIDs returns the menu ids granted to a role. super_admin holds everything
-// through the code short-circuit, so it reports the full tree read-only.
+// MenuIDs 返回角色已授权的菜单 ID。super_admin 靠 code 短路拥有全部权限，
+// 因此返回全量树（只读）。
 func (s *RoleService) MenuIDs(ctx context.Context, id int64) ([]int64, error) {
 	role, err := s.roles.FindByID(ctx, id)
 	if err != nil {
@@ -211,11 +210,10 @@ func (s *RoleService) MenuIDs(ctx context.Context, id int64) ([]int64, error) {
 	return s.roles.MenuIDsOfRole(ctx, id)
 }
 
-// AssignMenus replaces the menu grants of a role.
+// AssignMenus 覆盖式替换角色的菜单授权。
 //
-// A non-super-admin caller may only grant codes it already holds: otherwise an
-// operator with role management could mint a role carrying permissions it was
-// deliberately denied (ADR §9.7).
+// 非超管调用者只能授出自己已持有的权限码：否则一个能管角色的运营
+// 可以先造一个携带自己被禁止权限的角色，再授给自己（ADR §9.7）。
 func (s *RoleService) AssignMenus(ctx context.Context, actor Actor, id int64, menuIDs []int64) error {
 	role, err := s.roles.FindByID(ctx, id)
 	if err != nil {

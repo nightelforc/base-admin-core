@@ -11,15 +11,15 @@ import (
 	"github.com/nightelforc/base-admin-core/backend/pkg/apperr"
 )
 
-// UserRepository persists administrator accounts and their role assignments.
+// UserRepository 负责管理员账号及其角色分配的持久化。
 type UserRepository struct {
 	Base
 }
 
-// NewUserRepository builds a user repository.
+// NewUserRepository 构建用户仓储。
 func NewUserRepository(base Base) *UserRepository { return &UserRepository{Base: base} }
 
-// UserFilter narrows a user listing.
+// UserFilter 收窄用户列表的查询条件。
 type UserFilter struct {
 	Keyword string
 	Status  *int16
@@ -27,7 +27,7 @@ type UserFilter struct {
 	Page    Page
 }
 
-// FindByID loads an account by primary key.
+// FindByID 按主键加载账号。
 func (r *UserRepository) FindByID(ctx context.Context, id int64) (*model.User, error) {
 	var user model.User
 	err := r.DB(ctx).First(&user, "id = ?", id).Error
@@ -37,7 +37,7 @@ func (r *UserRepository) FindByID(ctx context.Context, id int64) (*model.User, e
 	return &user, nil
 }
 
-// FindByUsername loads an account by its login name.
+// FindByUsername 按登录名加载账号。
 func (r *UserRepository) FindByUsername(ctx context.Context, username string) (*model.User, error) {
 	var user model.User
 	err := r.DB(ctx).First(&user, "username = ?", username).Error
@@ -47,7 +47,7 @@ func (r *UserRepository) FindByUsername(ctx context.Context, username string) (*
 	return &user, nil
 }
 
-// ExistsByUsername reports whether the login name is taken, ignoring excludeID.
+// ExistsByUsername 判断登录名是否已被占用，忽略 excludeID。
 func (r *UserRepository) ExistsByUsername(ctx context.Context, username string, excludeID int64) (bool, error) {
 	q := r.DB(ctx).Model(&model.User{}).Where("username = ?", username)
 	if excludeID > 0 {
@@ -60,7 +60,7 @@ func (r *UserRepository) ExistsByUsername(ctx context.Context, username string, 
 	return count > 0, nil
 }
 
-// Create inserts an account.
+// Create 插入账号。
 func (r *UserRepository) Create(ctx context.Context, user *model.User) error {
 	if err := r.DB(ctx).Create(user).Error; err != nil {
 		if isUniqueViolation(err) {
@@ -71,7 +71,7 @@ func (r *UserRepository) Create(ctx context.Context, user *model.User) error {
 	return nil
 }
 
-// UpdateFields writes the given columns of one account.
+// UpdateFields 写入单个账号的指定列。
 func (r *UserRepository) UpdateFields(ctx context.Context, id int64, fields map[string]any) error {
 	if len(fields) == 0 {
 		return nil
@@ -89,7 +89,7 @@ func (r *UserRepository) UpdateFields(ctx context.Context, id int64, fields map[
 	return nil
 }
 
-// Delete soft-deletes an account and drops its role assignments.
+// Delete 软删账号并删除其角色分配。
 func (r *UserRepository) Delete(ctx context.Context, id int64) error {
 	return r.Transaction(ctx, func(tx Base) error {
 		if err := tx.DB(ctx).Where("user_id = ?", id).Delete(&model.UserRole{}).Error; err != nil {
@@ -106,7 +106,7 @@ func (r *UserRepository) Delete(ctx context.Context, id int64) error {
 	})
 }
 
-// List returns one page of accounts and the total count.
+// List 返回一页账号和总数。
 func (r *UserRepository) List(ctx context.Context, filter UserFilter) ([]*model.User, int64, error) {
 	page := filter.Page.Normalize()
 
@@ -138,7 +138,7 @@ func (r *UserRepository) List(ctx context.Context, filter UserFilter) ([]*model.
 	return users, total, nil
 }
 
-// ListByIDs loads accounts by primary key in one query.
+// ListByIDs 用一次查询按主键批量加载账号。
 func (r *UserRepository) ListByIDs(ctx context.Context, ids []int64) ([]*model.User, error) {
 	if len(ids) == 0 {
 		return nil, nil
@@ -150,7 +150,7 @@ func (r *UserRepository) ListByIDs(ctx context.Context, ids []int64) ([]*model.U
 	return users, nil
 }
 
-// TouchLogin records the successful login metadata.
+// TouchLogin 记录成功登录的元数据。
 func (r *UserRepository) TouchLogin(ctx context.Context, id int64, ip string, at time.Time) error {
 	err := r.DB(ctx).Model(&model.User{}).Where("id = ?", id).Updates(map[string]any{
 		"last_login_at": at,
@@ -162,7 +162,7 @@ func (r *UserRepository) TouchLogin(ctx context.Context, id int64, ip string, at
 	return nil
 }
 
-// CountByRoleID counts accounts currently holding a role.
+// CountByRoleID 统计当前持有某角色的账号数。
 func (r *UserRepository) CountByRoleID(ctx context.Context, roleID int64) (int64, error) {
 	var count int64
 	err := r.DB(ctx).Table(r.Tables().userRoles).Where("role_id = ?", roleID).Count(&count).Error
@@ -172,7 +172,7 @@ func (r *UserRepository) CountByRoleID(ctx context.Context, roleID int64) (int64
 	return count, nil
 }
 
-// RolesOfUser returns the active roles of an account.
+// RolesOfUser 返回账号身上启用中的角色。
 func (r *UserRepository) RolesOfUser(ctx context.Context, userID int64) ([]*model.Role, error) {
 	roles := make([]*model.Role, 0, 4)
 	err := r.DB(ctx).
@@ -190,8 +190,8 @@ func (r *UserRepository) RolesOfUser(ctx context.Context, userID int64) ([]*mode
 	return roles, nil
 }
 
-// RolesByUserIDs returns the roles of many accounts at once, keyed by user ID.
-// It exists to keep list endpoints free of N+1 queries.
+// RolesByUserIDs 一次返回多个账号的角色，按用户 ID 分组。
+// 它的存在是为了让列表接口不出现 N+1 查询。
 func (r *UserRepository) RolesByUserIDs(ctx context.Context, userIDs []int64) (map[int64][]*model.Role, error) {
 	result := make(map[int64][]*model.Role, len(userIDs))
 	if len(userIDs) == 0 {
@@ -230,7 +230,7 @@ func (r *UserRepository) RolesByUserIDs(ctx context.Context, userIDs []int64) (m
 	return result, nil
 }
 
-// RoleIDsOfUser returns the assigned role identifiers.
+// RoleIDsOfUser 返回已分配的角色 ID。
 func (r *UserRepository) RoleIDsOfUser(ctx context.Context, userID int64) ([]int64, error) {
 	ids := make([]int64, 0, 4)
 	err := r.DB(ctx).Table(r.Tables().userRoles).Where("user_id = ?", userID).Pluck("role_id", &ids).Error
@@ -240,7 +240,7 @@ func (r *UserRepository) RoleIDsOfUser(ctx context.Context, userID int64) ([]int
 	return ids, nil
 }
 
-// ReplaceRoles overwrites the role assignments of an account atomically.
+// ReplaceRoles 在一个事务里覆盖式替换账号的角色分配。
 func (r *UserRepository) ReplaceRoles(ctx context.Context, userID int64, roleIDs []int64) error {
 	return r.Transaction(ctx, func(tx Base) error {
 		if err := tx.DB(ctx).Where("user_id = ?", userID).Delete(&model.UserRole{}).Error; err != nil {
@@ -261,8 +261,7 @@ func (r *UserRepository) ReplaceRoles(ctx context.Context, userID int64, roleIDs
 	})
 }
 
-// PermissionCodes returns the distinct permission codes granted to an account
-// through its roles.
+// PermissionCodes 返回账号通过角色获得的去重权限码。
 func (r *UserRepository) PermissionCodes(ctx context.Context, userID int64) ([]string, error) {
 	codes := make([]string, 0, 16)
 	err := r.DB(ctx).
@@ -283,8 +282,8 @@ func (r *UserRepository) PermissionCodes(ctx context.Context, userID int64) ([]s
 	return codes, nil
 }
 
-// IsSuperAdmin reports whether the account holds the built-in super admin role,
-// which bypasses permission checks.
+// IsSuperAdmin 判断账号是否持有内置超管角色，
+// 即是否绕过权限校验。
 func (r *UserRepository) IsSuperAdmin(ctx context.Context, userID int64) (bool, error) {
 	var count int64
 	err := r.DB(ctx).
@@ -300,8 +299,8 @@ func (r *UserRepository) IsSuperAdmin(ctx context.Context, userID int64) (bool, 
 	return count > 0, nil
 }
 
-// EnsureRoleAssignment grants roleID to userID if it is not granted yet. It is
-// used by the first-run bootstrap and is safe to call repeatedly.
+// EnsureRoleAssignment 在尚未分配时把 roleID 授给 userID。
+// 首次启动的 bootstrap 用它，重复调用安全。
 func (r *UserRepository) EnsureRoleAssignment(ctx context.Context, userID, roleID int64) error {
 	var count int64
 	if err := r.DB(ctx).Table(r.Tables().userRoles).

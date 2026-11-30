@@ -19,7 +19,7 @@ type assignMenusRequest struct {
 	MenuIDs []int64 `json:"menuIds"`
 }
 
-// ListRoles returns a page of roles.
+// ListRoles 返回一页角色。
 func (h *Handler) ListRoles(c *gin.Context) {
 	page, pageSize := pagination(c)
 
@@ -31,7 +31,7 @@ func (h *Handler) ListRoles(c *gin.Context) {
 	response.OK(c, response.NewPage(items, total, page, pageSize))
 }
 
-// RoleOptions returns the enabled roles for select inputs.
+// RoleOptions 返回启用中的角色，供下拉选择。
 func (h *Handler) RoleOptions(c *gin.Context) {
 	options, err := h.Roles.Options(c.Request.Context())
 	if err != nil {
@@ -41,7 +41,7 @@ func (h *Handler) RoleOptions(c *gin.Context) {
 	response.OK(c, options)
 }
 
-// CreateRole creates a role.
+// CreateRole 创建角色。
 func (h *Handler) CreateRole(c *gin.Context) {
 	var request roleRequest
 	if err := response.BindJSON(c, &request); err != nil {
@@ -68,7 +68,7 @@ func (h *Handler) CreateRole(c *gin.Context) {
 	response.Created(c, gin.H{"id": id})
 }
 
-// UpdateRole edits a role.
+// UpdateRole 修改角色。
 func (h *Handler) UpdateRole(c *gin.Context) {
 	id, err := idParam(c)
 	if err != nil {
@@ -100,7 +100,7 @@ func (h *Handler) UpdateRole(c *gin.Context) {
 	response.NoContent(c)
 }
 
-// DeleteRole removes a role that is not built in and has no members.
+// DeleteRole 删除非内置且没有成员的角色。
 func (h *Handler) DeleteRole(c *gin.Context) {
 	id, err := idParam(c)
 	if err != nil {
@@ -115,7 +115,7 @@ func (h *Handler) DeleteRole(c *gin.Context) {
 	response.NoContent(c)
 }
 
-// RoleMenus returns the menu identifiers granted to a role.
+// RoleMenus 返回角色已授权的菜单 ID。
 func (h *Handler) RoleMenus(c *gin.Context) {
 	id, err := idParam(c)
 	if err != nil {
@@ -131,7 +131,7 @@ func (h *Handler) RoleMenus(c *gin.Context) {
 	response.OK(c, menuIDs)
 }
 
-// AssignRoleMenus replaces the menus granted to a role.
+// AssignRoleMenus 覆盖式替换角色的菜单授权。
 func (h *Handler) AssignRoleMenus(c *gin.Context) {
 	id, err := idParam(c)
 	if err != nil {

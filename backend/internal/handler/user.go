@@ -37,7 +37,7 @@ type userStatusRequest struct {
 	Status *int16 `json:"status" binding:"required,oneof=0 1"`
 }
 
-// ListUsers returns a page of users.
+// ListUsers 返回一页用户。
 func (h *Handler) ListUsers(c *gin.Context) {
 	page, pageSize := pagination(c)
 	roleID, _ := strconv.ParseInt(c.Query("roleId"), 10, 64)
@@ -56,7 +56,7 @@ func (h *Handler) ListUsers(c *gin.Context) {
 	response.OK(c, response.NewPage(items, total, page, pageSize))
 }
 
-// CreateUser creates a user and returns its identifier.
+// CreateUser 创建用户并返回其标识。
 func (h *Handler) CreateUser(c *gin.Context) {
 	var request createUserRequest
 	if err := response.BindJSON(c, &request); err != nil {
@@ -92,7 +92,7 @@ func (h *Handler) CreateUser(c *gin.Context) {
 	response.Created(c, gin.H{"id": id})
 }
 
-// UpdateUser edits a user.
+// UpdateUser 修改用户。
 func (h *Handler) UpdateUser(c *gin.Context) {
 	id, err := idParam(c)
 	if err != nil {
@@ -130,7 +130,7 @@ func (h *Handler) UpdateUser(c *gin.Context) {
 	response.NoContent(c)
 }
 
-// DeleteUser removes a user.
+// DeleteUser 删除用户。
 func (h *Handler) DeleteUser(c *gin.Context) {
 	id, err := idParam(c)
 	if err != nil {
@@ -150,7 +150,7 @@ func (h *Handler) DeleteUser(c *gin.Context) {
 	response.NoContent(c)
 }
 
-// ResetUserPassword sets a new password and revokes the user's sessions.
+// ResetUserPassword 设置新密码并踢掉该用户的全部会话。
 func (h *Handler) ResetUserPassword(c *gin.Context) {
 	id, err := idParam(c)
 	if err != nil {
@@ -171,7 +171,7 @@ func (h *Handler) ResetUserPassword(c *gin.Context) {
 	response.NoContent(c)
 }
 
-// SetUserStatus enables or disables a user.
+// SetUserStatus 启用或停用用户。
 func (h *Handler) SetUserStatus(c *gin.Context) {
 	id, err := idParam(c)
 	if err != nil {

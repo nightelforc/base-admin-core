@@ -7,9 +7,8 @@ import (
 	"github.com/nightelforc/base-admin-core/backend/pkg/seed"
 )
 
-// Menus creates the built-in navigation and permission nodes. On existing
-// built-in rows only the structural fields are corrected; title, icon and the
-// display flags stay as the operator left them (§7.4 of the ADR).
+// Menus 创建内置导航与权限节点。对已存在的内置行只纠正结构字段；
+// title、icon 和展示开关保持运营改过的值（ADR §7.4）。
 func Menus() seed.Seeder {
 	return seed.Seeder{
 		Name: "menus",

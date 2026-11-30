@@ -6,8 +6,8 @@ import (
 	"gorm.io/gorm"
 )
 
-// Menu is a node of the navigation tree. It doubles as the permission registry:
-// rows of type button carry a Permission code and are never routed.
+// Menu 是导航树上的一个节点，同时兼任权限注册表：
+// type 为 button 的行携带权限码，且永远不产生路由。
 type Menu struct {
 	ID         int64          `gorm:"column:id;primaryKey;autoIncrement" json:"id"`
 	ParentID   int64          `gorm:"column:parent_id;not null;default:0" json:"parentId"`
@@ -31,14 +31,14 @@ type Menu struct {
 	DeletedAt  gorm.DeletedAt `gorm:"column:deleted_at" json:"-"`
 }
 
-// IsRoutable reports whether the node produces a route in the frontend.
+// IsRoutable 判断该节点是否会在前端产生路由。
 func (m *Menu) IsRoutable() bool {
 	return m.Type == MenuTypeCatalog || m.Type == MenuTypeMenu || m.Type == MenuTypeEmbedded || m.Type == MenuTypeLink
 }
 
-// IsEnabled reports whether the node is active.
+// IsEnabled 判断节点是否处于启用状态。
 func (m *Menu) IsEnabled() bool { return m.Status == StatusEnabled }
 
-// IsBuiltIn reports whether the node is maintained by the seeder. Built-in
-// nodes cannot be deleted and their structural fields are read-only.
+// IsBuiltIn 判断节点是否由 seeder 维护。内置节点不可删除，
+// 且结构字段只读。
 func (m *Menu) IsBuiltIn() bool { return m.BuiltIn }

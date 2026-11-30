@@ -6,7 +6,7 @@ import (
 	"gorm.io/gorm"
 )
 
-// Role is a named permission bundle assigned to users and menus.
+// Role 是挂到用户和菜单上的具名权限集合。
 type Role struct {
 	ID          int64          `gorm:"column:id;primaryKey;autoIncrement" json:"id"`
 	Code        string         `gorm:"column:code;size:64;not null" json:"code"`
@@ -20,22 +20,21 @@ type Role struct {
 	DeletedAt   gorm.DeletedAt `gorm:"column:deleted_at" json:"-"`
 }
 
-// IsBuiltIn reports whether the role is maintained by the seeder. Built-in
-// roles anchor the permission model: they cannot be deleted, their code is
-// read-only, and only their display fields may change.
+// IsBuiltIn 判断角色是否由 seeder 维护。内置角色是权限模型的锚点：
+// 不可删除、code 只读，只有展示字段可以改。
 func (r *Role) IsBuiltIn() bool { return r.BuiltIn }
 
-// IsSuperAdmin reports whether the role bypasses permission checks.
+// IsSuperAdmin 判断该角色是否绕过权限校验。
 func (r *Role) IsSuperAdmin() bool { return r.Code == RoleCodeSuperAdmin }
 
-// UserRole links accounts to roles.
+// UserRole 把账号和角色关联起来。
 type UserRole struct {
 	UserID    int64     `gorm:"column:user_id;primaryKey" json:"userId"`
 	RoleID    int64     `gorm:"column:role_id;primaryKey" json:"roleId"`
 	CreatedAt time.Time `gorm:"column:created_at;not null" json:"createdAt"`
 }
 
-// RoleMenu links roles to menus (pages and permission buttons).
+// RoleMenu 把角色和菜单（页面与权限按钮）关联起来。
 type RoleMenu struct {
 	RoleID    int64     `gorm:"column:role_id;primaryKey" json:"roleId"`
 	MenuID    int64     `gorm:"column:menu_id;primaryKey" json:"menuId"`

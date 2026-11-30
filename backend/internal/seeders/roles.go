@@ -7,8 +7,8 @@ import (
 	"github.com/nightelforc/base-admin-core/backend/pkg/seed"
 )
 
-// Roles creates the built-in roles. Existing rows only get built_in stamped:
-// their name, description and sort stay as the operator left them.
+// Roles 创建内置角色。已存在的行只补 built_in 标记：
+// name、description、sort 保持运营改过的值。
 func Roles() seed.Seeder {
 	return seed.Seeder{
 		Name: "roles",

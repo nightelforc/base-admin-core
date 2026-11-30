@@ -1,38 +1,35 @@
-// Package model contains the persistence models of the application.
+// Package model 存放应用的持久化模型。
 //
-// Naming note: no model implements gorm's Tabler interface. Table names are
-// produced by GORM's naming strategy, which prepends the configurable
-// DB_TABLE_PREFIX, so a deployment can namespace every table it owns (default
-// `base_`) inside a shared schema.
+// 命名说明：所有模型都不实现 gorm 的 Tabler 接口。表名由 GORM 的命名策略生成，
+// 并自动加上可配置的 DB_TABLE_PREFIX，因此部署时可以在共享 schema 里给自己的
+// 每张表加命名空间（默认 `base_`）。
 package model
 
 import "regexp"
 
-// Record status values shared by users, roles and menus.
+// 用户、角色、菜单共用的记录状态值。
 const (
 	StatusDisabled int16 = 0
 	StatusEnabled  int16 = 1
 )
 
-// Built-in role codes. super_admin is matched by code at authentication time,
-// is the only role the seeder creates, and is never listed by the role APIs:
-// operators create every other role themselves.
+// 内置角色 code。super_admin 在认证时按 code 直接匹配，是 seeder 唯一创建的角色，
+// 也从不出现在角色接口的返回里：其余角色全部由运营自行创建。
 const (
 	RoleCodeSuperAdmin = "super_admin"
 )
 
-// Menu type values. The type drives how the frontend renders the record.
+// 菜单类型。类型决定前端如何渲染这条记录。
 const (
-	MenuTypeCatalog  = "catalog"  // layout grouping node (component: BasicLayout)
-	MenuTypeMenu     = "menu"     // regular page inside the layout
-	MenuTypeButton   = "button"   // permission-only node, never routed
-	MenuTypeEmbedded = "embedded" // page rendered inside an iframe (component: IFrameView)
-	MenuTypeLink     = "link"     // external link opened in a new tab
+	MenuTypeCatalog  = "catalog"  // 布局分组节点（component 固定为 BasicLayout）
+	MenuTypeMenu     = "menu"     // 布局内的普通页面
+	MenuTypeButton   = "button"   // 仅承载权限的节点，不产生路由
+	MenuTypeEmbedded = "embedded" // 内嵌 iframe 的页面（component 固定为 IFrameView）
+	MenuTypeLink     = "link"     // 新标签页打开的外链
 )
 
-// Permission codes checked by the API layer. The database stores the same
-// strings on button menus, so a role granted the button also gets the API
-// permission.
+// API 层校验的权限码。数据库把同样的字符串存在按钮菜单上，
+// 因此角色被授予按钮，也就同时获得了对应的接口权限。
 const (
 	PermUserList          = "system:user:list"
 	PermUserCreate        = "system:user:create"
@@ -56,8 +53,8 @@ const (
 	PermLogExport = "system:log:export"
 )
 
-// Permission actions are a closed set: menu structure names them, and
-// authorisation UIs let operators pick from them instead of typing free text.
+// 权限动作是闭集：菜单结构只使用这些值，授权界面让运营从中挑选，
+// 而不是自由输入。
 const (
 	PermActionList          = "list"
 	PermActionCreate        = "create"
@@ -69,16 +66,16 @@ const (
 	PermActionResetPassword = "reset-password"
 )
 
-// permissionCodePattern matches `{domain}:{resource}:{action}` in lower case.
-// Hyphens are allowed inside every segment (for example reset-password).
+// permissionCodePattern 匹配小写的 `{域}:{资源}:{动作}`。
+// 每一段都允许连字符（例如 reset-password）。
 var permissionCodePattern = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}:[a-z][a-z0-9-]{0,31}:[a-z][a-z0-9-]{0,31}$`)
 
-// IsValidPermissionCode reports whether code matches the permission code format.
+// IsValidPermissionCode 判断 code 是否符合权限码格式。
 func IsValidPermissionCode(code string) bool {
 	return permissionCodePattern.MatchString(code)
 }
 
-// PermissionAction returns the action segment of a permission code.
+// PermissionAction 取出权限码里的动作段。
 func PermissionAction(code string) string {
 	for i := len(code) - 1; i >= 0; i-- {
 		if code[i] == ':' {
@@ -88,7 +85,7 @@ func PermissionAction(code string) string {
 	return code
 }
 
-// IsValidPermissionAction reports whether action is part of the closed set.
+// IsValidPermissionAction 判断 action 是否属于闭集。
 func IsValidPermissionAction(action string) bool {
 	switch action {
 	case PermActionList, PermActionCreate, PermActionUpdate, PermActionDelete,
@@ -99,7 +96,7 @@ func IsValidPermissionAction(action string) bool {
 	}
 }
 
-// IsValidMenuType reports whether t is a supported menu type.
+// IsValidMenuType 判断 t 是否为受支持的菜单类型。
 func IsValidMenuType(t string) bool {
 	switch t {
 	case MenuTypeCatalog, MenuTypeMenu, MenuTypeButton, MenuTypeEmbedded, MenuTypeLink:

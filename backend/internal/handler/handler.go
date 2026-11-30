@@ -1,5 +1,5 @@
-// Package handler adapts HTTP requests to service calls. It owns request
-// binding and response shaping and nothing else: no SQL, no business rules.
+// Package handler 把 HTTP 请求适配到 service 调用，只负责请求绑定与响应整形，
+// 不写 SQL，也不放业务规则。
 package handler
 
 import (
@@ -13,7 +13,7 @@ import (
 	"github.com/nightelforc/base-admin-core/backend/pkg/apperr"
 )
 
-// Handler groups the HTTP endpoints of the application.
+// Handler 汇总应用的 HTTP 端点。
 type Handler struct {
 	Auth      *service.AuthService
 	Users     *service.UserService
@@ -24,7 +24,7 @@ type Handler struct {
 	Log       *slog.Logger
 }
 
-// New builds the handler set.
+// New 构建 handler 集合。
 func New(
 	auth *service.AuthService,
 	users *service.UserService,
@@ -45,12 +45,12 @@ func New(
 	}
 }
 
-// idParam parses the ":id" path parameter.
+// idParam 解析路径参数 ":id"。
 func idParam(c *gin.Context) (int64, error) {
 	return parseID(c.Param("id"))
 }
 
-// parseID converts a positive decimal identifier.
+// parseID 把十进制字符串转成正整数标识。
 func parseID(raw string) (int64, error) {
 	id, err := strconv.ParseInt(raw, 10, 64)
 	if err != nil || id <= 0 {
@@ -59,7 +59,7 @@ func parseID(raw string) (int64, error) {
 	return id, nil
 }
 
-// pagination reads page/pageSize with safe defaults.
+// pagination 读取 page/pageSize，并兜底到安全默认值。
 func pagination(c *gin.Context) (int, int) {
 	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
 	if page <= 0 {
@@ -75,7 +75,7 @@ func pagination(c *gin.Context) (int, int) {
 	return page, pageSize
 }
 
-// statusFilter reads the optional ?status=0|1 filter.
+// statusFilter 读取可选的 ?status=0|1 过滤条件。
 func statusFilter(c *gin.Context) *int16 {
 	raw := c.Query("status")
 	if raw == "" {
@@ -89,7 +89,7 @@ func statusFilter(c *gin.Context) *int16 {
 	return &status
 }
 
-// actor returns the authenticated caller, which the router guarantees.
+// actor 返回已认证的调用者；能进到这里说明路由层已保证登录。
 func actor(c *gin.Context) (*middleware.Principal, error) {
 	principal, ok := middleware.CurrentPrincipal(c)
 	if !ok {
@@ -98,8 +98,8 @@ func actor(c *gin.Context) (*middleware.Principal, error) {
 	return principal, nil
 }
 
-// serviceActor converts the authenticated caller into the service-layer actor
-// used by authorisation-sensitive use cases.
+// serviceActor 把已认证调用者转成 service 层的 Actor，
+// 供需要判断调用者权限的用例使用。
 func serviceActor(c *gin.Context) (service.Actor, error) {
 	principal, err := actor(c)
 	if err != nil {

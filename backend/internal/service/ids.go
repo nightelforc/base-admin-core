@@ -1,6 +1,6 @@
 package service
 
-// uniqueIDs returns the distinct positive ids in first-seen order.
+// uniqueIDs 按首次出现顺序返回去重后的正整数 ID。
 func uniqueIDs(ids []int64) []int64 {
 	unique := make([]int64, 0, len(ids))
 	seen := make(map[int64]struct{}, len(ids))
@@ -17,7 +17,7 @@ func uniqueIDs(ids []int64) []int64 {
 	return unique
 }
 
-// idSet indexes the positive ids for membership tests.
+// idSet 把正整数 ID 建成集合，供成员判断使用。
 func idSet(ids []int64) map[int64]struct{} {
 	set := make(map[int64]struct{}, len(ids))
 	for _, id := range ids {

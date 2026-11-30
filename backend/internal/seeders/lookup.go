@@ -8,9 +8,8 @@ import (
 	"github.com/nightelforc/base-admin-core/backend/pkg/seed"
 )
 
-// lookupRow finds a natural-key record including soft-deleted ones. The ADR
-// requires that a soft-deleted built-in row is reported instead of silently
-// producing a second, live row with the same natural key (§7.4).
+// lookupRow 按自然键查记录，包含已软删的行。ADR 要求：遇到软删的内置行
+// 必须报出来，而不是悄悄再产出一条同自然键的存活行（§7.4）。
 type lookupRow struct {
 	ID        int64
 	DeletedAt *time.Time

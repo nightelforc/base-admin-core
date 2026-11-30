@@ -13,11 +13,11 @@ import (
 	"github.com/nightelforc/base-admin-core/backend/pkg/session"
 )
 
-// usernamePattern keeps account names URL- and log-friendly.
+// usernamePattern 让账号名对 URL 和日志都友好。
 var usernamePattern = regexp.MustCompile(`^[a-zA-Z0-9_.-]{3,32}$`)
 
-// UserListItem is one row of the account list, roles resolved so the table can
-// render them without N+1 requests.
+// UserListItem 是账号列表的一行；角色已解析好，
+// 表格渲染时不会再产生 N+1 请求。
 type UserListItem struct {
 	ID          int64      `json:"id"`
 	Username    string     `json:"username"`
@@ -35,7 +35,7 @@ type UserListItem struct {
 	CreatedAt   time.Time  `json:"createdAt"`
 }
 
-// ListUsersInput is the account list query.
+// ListUsersInput 是账号列表的查询条件。
 type ListUsersInput struct {
 	Keyword  string
 	Status   *int16
@@ -44,7 +44,7 @@ type ListUsersInput struct {
 	PageSize int
 }
 
-// CreateUserInput describes a new account.
+// CreateUserInput 描述要创建的新账号。
 type CreateUserInput struct {
 	Username string
 	Password string
@@ -56,8 +56,8 @@ type CreateUserInput struct {
 	RoleIDs  []int64
 }
 
-// UpdateUserInput describes an account edit. Usernames are immutable so audit
-// records stay meaningful.
+// UpdateUserInput 描述账号修改。用户名不可变，
+// 这样审计记录始终有意义。
 type UpdateUserInput struct {
 	Nickname string
 	Email    string
@@ -67,7 +67,7 @@ type UpdateUserInput struct {
 	RoleIDs  []int64
 }
 
-// UserService owns the account lifecycle.
+// UserService 负责账号生命周期。
 type UserService struct {
 	users    *repository.UserRepository
 	roles    *repository.RoleRepository
@@ -75,12 +75,12 @@ type UserService struct {
 	sessions *session.Store
 }
 
-// NewUserService wires the account use cases.
+// NewUserService 组装账号相关用例。
 func NewUserService(users *repository.UserRepository, roles *repository.RoleRepository, hasher *password.Hasher, sessions *session.Store) *UserService {
 	return &UserService{users: users, roles: roles, hasher: hasher, sessions: sessions}
 }
 
-// List returns one page of accounts with their roles.
+// List 返回一页账号，并带上各自的角色。
 func (s *UserService) List(ctx context.Context, in ListUsersInput) ([]UserListItem, int64, error) {
 	page := repository.Page{Offset: (in.Page - 1) * in.PageSize, Limit: in.PageSize}
 	users, total, err := s.users.List(ctx, repository.UserFilter{
@@ -130,7 +130,7 @@ func (s *UserService) List(ctx context.Context, in ListUsersInput) ([]UserListIt
 	return items, total, nil
 }
 
-// Create registers a new account and assigns its roles.
+// Create 注册新账号并分配角色。
 func (s *UserService) Create(ctx context.Context, actor Actor, in CreateUserInput) (int64, error) {
 	username := strings.TrimSpace(in.Username)
 	if !usernamePattern.MatchString(username) {
@@ -177,8 +177,8 @@ func (s *UserService) Create(ctx context.Context, actor Actor, in CreateUserInpu
 	return user.ID, nil
 }
 
-// Update edits an existing account. The caller may not disable itself, hand out
-// a role it could not hold, or remove the last enabled super administrator.
+// Update 修改已有账号。调用者不能停用自己、
+// 不能授出自己不可能持有的角色，也不能去掉最后一个启用中的超级管理员。
 func (s *UserService) Update(ctx context.Context, actor Actor, id int64, in UpdateUserInput) error {
 	status := normalizeStatus(in.Status)
 	if actor.UserID == id && status == model.StatusDisabled {
@@ -208,7 +208,7 @@ func (s *UserService) Update(ctx context.Context, actor Actor, id int64, in Upda
 	return s.users.ReplaceRoles(ctx, id, in.RoleIDs)
 }
 
-// Delete soft-deletes an account.
+// Delete 软删账号。
 func (s *UserService) Delete(ctx context.Context, actorID, id int64) error {
 	if actorID == id {
 		return apperr.ErrCannotDeleteSelf
@@ -223,7 +223,7 @@ func (s *UserService) Delete(ctx context.Context, actorID, id int64) error {
 	return s.sessions.DeleteAllForUser(ctx, id)
 }
 
-// ResetPassword sets a new password chosen by an administrator.
+// ResetPassword 由管理员设置一个新密码。
 func (s *UserService) ResetPassword(ctx context.Context, id int64, password string) error {
 	if err := s.hasher.Validate(password); err != nil {
 		return err
@@ -236,11 +236,11 @@ func (s *UserService) ResetPassword(ctx context.Context, id int64, password stri
 	if err := s.users.UpdateFields(ctx, id, map[string]any{"password_hash": hash}); err != nil {
 		return err
 	}
-	// Force a re-login everywhere with the new credentials.
+	// 用新凭据强制该用户在所有地方重新登录。
 	return s.sessions.DeleteAllForUser(ctx, id)
 }
 
-// SetStatus enables or disables an account.
+// SetStatus 启用或停用账号。
 func (s *UserService) SetStatus(ctx context.Context, actorID, id int64, status int16) error {
 	status = normalizeStatus(status)
 	if actorID == id && status == model.StatusDisabled {
@@ -261,12 +261,11 @@ func (s *UserService) SetStatus(ctx context.Context, actorID, id int64, status i
 	return nil
 }
 
-// assertRoleGrant enforces the escalation rules of ADR §9.7 when role
-// assignments change. userID == 0 means a new account, so every requested role
-// counts as an addition.
+// assertRoleGrant 在角色分配变化时执行 ADR §9.7 的提权规则。
+// userID == 0 表示新建账号，此时请求里的每个角色都算新增。
 //
-//   - only a super administrator may grant or revoke the super_admin role;
-//   - a non-super caller may only grant permission codes it already holds.
+//   - 只有超级管理员可以授予或回收 super_admin 角色；
+//   - 非超管调用者只能授出自己已持有的权限码。
 func (s *UserService) assertRoleGrant(ctx context.Context, actor Actor, userID int64, roleIDs []int64) error {
 	requested := idSet(roleIDs)
 	current := make(map[int64]struct{})
@@ -284,8 +283,8 @@ func (s *UserService) assertRoleGrant(ctx context.Context, actor Actor, userID i
 	}
 	_, wantsSuper := requested[superRoleID]
 
-	// Demoting the last enabled super administrator is never allowed, not even
-	// for another super administrator.
+	// 降级最后一个启用中的超级管理员永远不被允许，
+	// 即使操作者是另一个超级管理员也不行。
 	isSuper := false
 	if userID > 0 {
 		var err error
@@ -299,9 +298,8 @@ func (s *UserService) assertRoleGrant(ctx context.Context, actor Actor, userID i
 			return err
 		}
 	}
-	// super_admin belongs to the bootstrap account only. Granting it to another
-	// account is refused even for a super administrator, which also keeps the
-	// role out of the assignable set the UI shows.
+	// super_admin 只属于引导账号。把它授给其他账号一律拒绝，
+	// 超管自己操作也不行；这也让它不会出现在界面展示的可分配集合里。
 	if wantsSuper && !isSuper {
 		return apperr.ErrProtectedRole.WithMessage("系统只保留一个超级管理员账号，不能将超级管理员角色授予其他账号")
 	}
@@ -331,8 +329,8 @@ func (s *UserService) assertRoleGrant(ctx context.Context, actor Actor, userID i
 	return nil
 }
 
-// assertRoles verifies the referenced roles exist; requireOne also rejects an
-// empty selection, which would leave the account without any access.
+// assertRoles 校验引用的角色存在；requireOne 还会拒绝空选择，
+// 空选择会让账号失去任何访问能力。
 func (s *UserService) assertRoles(ctx context.Context, roleIDs []int64, requireOne bool) error {
 	unique := uniqueIDs(roleIDs)
 	if len(unique) == 0 {
@@ -350,8 +348,7 @@ func (s *UserService) assertRoles(ctx context.Context, roleIDs []int64, requireO
 	return nil
 }
 
-// assertSuperAdminSurvives refuses an operation that would leave the system
-// without an enabled super administrator.
+// assertSuperAdminSurvives 拒绝会让系统失去最后一个启用超管的操作。
 func (s *UserService) assertSuperAdminSurvives(ctx context.Context, userID int64) error {
 	superAdmin, err := s.users.IsSuperAdmin(ctx, userID)
 	if err != nil || !superAdmin {
@@ -379,8 +376,8 @@ func normalizeStatus(status int16) int16 {
 	return model.StatusDisabled
 }
 
-// statusOrDefault treats the zero value as "enabled" so a caller that omits the
-// field while creating an account does not accidentally create a locked one.
+// statusOrDefault 把零值当作"启用"，这样创建账号时省略该字段
+// 不会误建出一个被锁定的账号。
 func statusOrDefault(status int16) int16 {
 	if status == model.StatusDisabled {
 		return model.StatusDisabled

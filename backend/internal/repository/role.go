@@ -11,22 +11,22 @@ import (
 	"github.com/nightelforc/base-admin-core/backend/pkg/apperr"
 )
 
-// RoleRepository persists roles and their menu grants.
+// RoleRepository 负责角色及其菜单授权的持久化。
 type RoleRepository struct {
 	Base
 }
 
-// NewRoleRepository builds a role repository.
+// NewRoleRepository 构建角色仓储。
 func NewRoleRepository(base Base) *RoleRepository { return &RoleRepository{Base: base} }
 
-// RoleFilter narrows a role listing.
+// RoleFilter 收窄角色列表的查询条件。
 type RoleFilter struct {
 	Keyword string
 	Status  *int16
 	Page    Page
 }
 
-// FindByID loads a role by primary key.
+// FindByID 按主键加载角色。
 func (r *RoleRepository) FindByID(ctx context.Context, id int64) (*model.Role, error) {
 	var role model.Role
 	if err := r.DB(ctx).First(&role, "id = ?", id).Error; err != nil {
@@ -35,7 +35,7 @@ func (r *RoleRepository) FindByID(ctx context.Context, id int64) (*model.Role, e
 	return &role, nil
 }
 
-// FindByCode loads a role by its stable identifier.
+// FindByCode 按稳定标识（code）加载角色。
 func (r *RoleRepository) FindByCode(ctx context.Context, code string) (*model.Role, error) {
 	var role model.Role
 	if err := r.DB(ctx).First(&role, "code = ?", code).Error; err != nil {
@@ -44,8 +44,8 @@ func (r *RoleRepository) FindByCode(ctx context.Context, code string) (*model.Ro
 	return &role, nil
 }
 
-// TableExists reports whether the roles table exists yet. Bootstrap uses it to
-// tolerate a database whose RBAC migrations have not run.
+// TableExists 判断 roles 表是否已存在。bootstrap 用它来容忍
+// 还没跑过 RBAC 迁移的数据库。
 func (r *RoleRepository) TableExists(ctx context.Context) (bool, error) {
 	var name *string
 	if err := r.DB(ctx).Raw("SELECT to_regclass(?)::text", r.Tables().roles).Row().Scan(&name); err != nil {
@@ -54,7 +54,7 @@ func (r *RoleRepository) TableExists(ctx context.Context) (bool, error) {
 	return name != nil, nil
 }
 
-// ExistsByCode reports whether the code is taken, ignoring excludeID.
+// ExistsByCode 判断 code 是否已被占用，忽略 excludeID。
 func (r *RoleRepository) ExistsByCode(ctx context.Context, code string, excludeID int64) (bool, error) {
 	q := r.DB(ctx).Model(&model.Role{}).Where("code = ?", code)
 	if excludeID > 0 {
@@ -67,7 +67,7 @@ func (r *RoleRepository) ExistsByCode(ctx context.Context, code string, excludeI
 	return count > 0, nil
 }
 
-// Create inserts a role.
+// Create 插入角色。
 func (r *RoleRepository) Create(ctx context.Context, role *model.Role) error {
 	if err := r.DB(ctx).Create(role).Error; err != nil {
 		if isUniqueViolation(err) {
@@ -78,7 +78,7 @@ func (r *RoleRepository) Create(ctx context.Context, role *model.Role) error {
 	return nil
 }
 
-// UpdateFields writes the given columns of one role.
+// UpdateFields 写入单个角色的指定列。
 func (r *RoleRepository) UpdateFields(ctx context.Context, id int64, fields map[string]any) error {
 	if len(fields) == 0 {
 		return nil
@@ -96,7 +96,7 @@ func (r *RoleRepository) UpdateFields(ctx context.Context, id int64, fields map[
 	return nil
 }
 
-// Delete soft-deletes a role and drops its menu grants atomically.
+// Delete 在一个事务里软删角色并删除其菜单授权。
 func (r *RoleRepository) Delete(ctx context.Context, id int64) error {
 	return r.Transaction(ctx, func(tx Base) error {
 		if err := tx.DB(ctx).Where("role_id = ?", id).Delete(&model.RoleMenu{}).Error; err != nil {
@@ -113,13 +113,13 @@ func (r *RoleRepository) Delete(ctx context.Context, id int64) error {
 	})
 }
 
-// List returns one page of roles and the total count.
+// List 返回一页角色和总数。
 func (r *RoleRepository) List(ctx context.Context, filter RoleFilter) ([]*model.Role, int64, error) {
 	page := filter.Page.Normalize()
 
 	build := func() *gorm.DB {
-		// super_admin is the bootstrap account's identity, not a manageable
-		// role: it never appears in the role list or the assignable options.
+		// super_admin 是引导账号的身份，不是可运营的角色：
+		// 它既不出现在角色列表里，也不出现在可分配下拉里。
 		q := r.DB(ctx).Model(&model.Role{}).Where("code <> ?", model.RoleCodeSuperAdmin)
 		if keyword := strings.TrimSpace(filter.Keyword); keyword != "" {
 			like := "%" + keyword + "%"
@@ -143,9 +143,8 @@ func (r *RoleRepository) List(ctx context.Context, filter RoleFilter) ([]*model.
 	return roles, total, nil
 }
 
-// AllEnabled returns every active role, used to populate select options.
-// AllEnabled returns the roles an account can be assigned. super_admin is
-// excluded: only the bootstrap account holds it, so it is not a choice.
+// AllEnabled 返回账号可被分配的角色。super_admin 被排除：
+// 只有引导账号持有它，因此它不是可选项。
 func (r *RoleRepository) AllEnabled(ctx context.Context) ([]*model.Role, error) {
 	roles := make([]*model.Role, 0, 8)
 	err := r.DB(ctx).
@@ -158,7 +157,7 @@ func (r *RoleRepository) AllEnabled(ctx context.Context) ([]*model.Role, error) 
 	return roles, nil
 }
 
-// MenuIDsOfRole returns the granted menu identifiers.
+// MenuIDsOfRole 返回已授权的菜单 ID。
 func (r *RoleRepository) MenuIDsOfRole(ctx context.Context, roleID int64) ([]int64, error) {
 	ids := make([]int64, 0, 16)
 	err := r.DB(ctx).Table(r.Tables().roleMenus).Where("role_id = ?", roleID).Pluck("menu_id", &ids).Error
@@ -168,9 +167,8 @@ func (r *RoleRepository) MenuIDsOfRole(ctx context.Context, roleID int64) ([]int
 	return ids, nil
 }
 
-// PermissionCodesOfRole returns the distinct effective permission codes granted
-// to a role. The escalation check uses it to refuse granting codes the caller
-// does not hold (ADR §9.7).
+// PermissionCodesOfRole 返回角色被授予的去重有效权限码。
+// 提权校验用它拒绝授出调用者自己没有的码（ADR §9.7）。
 func (r *RoleRepository) PermissionCodesOfRole(ctx context.Context, roleID int64) ([]string, error) {
 	codes := make([]string, 0, 16)
 	err := r.DB(ctx).
@@ -188,7 +186,7 @@ func (r *RoleRepository) PermissionCodesOfRole(ctx context.Context, roleID int64
 	return codes, nil
 }
 
-// ReplaceMenus overwrites the menu grants of a role atomically.
+// ReplaceMenus 在一个事务里覆盖式替换角色的菜单授权。
 func (r *RoleRepository) ReplaceMenus(ctx context.Context, roleID int64, menuIDs []int64) error {
 	return r.Transaction(ctx, func(tx Base) error {
 		if err := tx.DB(ctx).Where("role_id = ?", roleID).Delete(&model.RoleMenu{}).Error; err != nil {
@@ -209,7 +207,7 @@ func (r *RoleRepository) ReplaceMenus(ctx context.Context, roleID int64, menuIDs
 	})
 }
 
-// DeleteRoleMenus removes every menu grant of a role, used when seeding.
+// DeleteRoleMenus 删除角色的全部菜单授权，供 seed 场景使用。
 func (r *RoleRepository) DeleteRoleMenus(ctx context.Context, roleID int64) error {
 	if err := r.DB(ctx).Where("role_id = ?", roleID).Delete(&model.RoleMenu{}).Error; err != nil {
 		return apperr.ErrInternal.Wrap(err)
@@ -217,8 +215,8 @@ func (r *RoleRepository) DeleteRoleMenus(ctx context.Context, roleID int64) erro
 	return nil
 }
 
-// GrantMenus by code inserts missing grants for a role without touching the
-// existing ones. Seeds use it to stay idempotent.
+// GrantMenus 按 code 只补缺，不碰已有授权，
+// seed 用它保持幂等。
 func (r *RoleRepository) GrantMenus(ctx context.Context, roleID int64, menuIDs []int64) error {
 	if len(menuIDs) == 0 {
 		return nil
@@ -248,7 +246,7 @@ func (r *RoleRepository) GrantMenus(ctx context.Context, roleID int64, menuIDs [
 	return nil
 }
 
-// CountUsers counts accounts currently holding the role.
+// CountUsers 统计当前持有该角色的账号数。
 func (r *RoleRepository) CountUsers(ctx context.Context, roleID int64) (int64, error) {
 	var count int64
 	if err := r.DB(ctx).Table(r.Tables().userRoles).Where("role_id = ?", roleID).Count(&count).Error; err != nil {
@@ -257,7 +255,7 @@ func (r *RoleRepository) CountUsers(ctx context.Context, roleID int64) (int64, e
 	return count, nil
 }
 
-// CodesOfUser returns the codes of the accounts' active roles.
+// CodesOfUser 返回账号身上启用中角色的 code。
 func (r *RoleRepository) CodesOfUser(ctx context.Context, userID int64) ([]string, error) {
 	codes := make([]string, 0, 4)
 	err := r.DB(ctx).

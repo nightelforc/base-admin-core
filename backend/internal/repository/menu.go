@@ -7,15 +7,15 @@ import (
 	"github.com/nightelforc/base-admin-core/backend/pkg/apperr"
 )
 
-// MenuRepository persists the navigation tree and its permission nodes.
+// MenuRepository 负责导航树及其权限节点的持久化。
 type MenuRepository struct {
 	Base
 }
 
-// NewMenuRepository builds a menu repository.
+// NewMenuRepository 构建菜单仓储。
 func NewMenuRepository(base Base) *MenuRepository { return &MenuRepository{Base: base} }
 
-// ListAll returns every menu ordered for tree assembly.
+// ListAll 返回全部菜单，顺序已按建树要求排好。
 func (r *MenuRepository) ListAll(ctx context.Context) ([]*model.Menu, error) {
 	menus := make([]*model.Menu, 0, 32)
 	err := r.DB(ctx).Order("parent_id ASC, sort ASC, id ASC").Find(&menus).Error
@@ -25,7 +25,7 @@ func (r *MenuRepository) ListAll(ctx context.Context) ([]*model.Menu, error) {
 	return menus, nil
 }
 
-// ListForUser returns the enabled menus granted to an account through its roles.
+// ListForUser 返回账号通过角色获得且处于启用状态的菜单。
 func (r *MenuRepository) ListForUser(ctx context.Context, userID int64) ([]*model.Menu, error) {
 	menus := make([]*model.Menu, 0, 32)
 	err := r.DB(ctx).
@@ -45,7 +45,7 @@ func (r *MenuRepository) ListForUser(ctx context.Context, userID int64) ([]*mode
 	return menus, nil
 }
 
-// FindByID loads a menu by primary key.
+// FindByID 按主键加载菜单。
 func (r *MenuRepository) FindByID(ctx context.Context, id int64) (*model.Menu, error) {
 	var menu model.Menu
 	if err := r.DB(ctx).First(&menu, "id = ?", id).Error; err != nil {
@@ -54,7 +54,7 @@ func (r *MenuRepository) FindByID(ctx context.Context, id int64) (*model.Menu, e
 	return &menu, nil
 }
 
-// ExistsByName reports whether the route name is taken, ignoring excludeID.
+// ExistsByName 判断路由名是否已被占用，忽略 excludeID。
 func (r *MenuRepository) ExistsByName(ctx context.Context, name string, excludeID int64) (bool, error) {
 	q := r.DB(ctx).Model(&model.Menu{}).Where("name = ?", name)
 	if excludeID > 0 {
@@ -67,7 +67,7 @@ func (r *MenuRepository) ExistsByName(ctx context.Context, name string, excludeI
 	return count > 0, nil
 }
 
-// Create inserts a menu.
+// Create 插入菜单。
 func (r *MenuRepository) Create(ctx context.Context, menu *model.Menu) error {
 	if err := r.DB(ctx).Create(menu).Error; err != nil {
 		if isUniqueViolation(err) {
@@ -78,7 +78,7 @@ func (r *MenuRepository) Create(ctx context.Context, menu *model.Menu) error {
 	return nil
 }
 
-// UpdateFields writes the given columns of one menu.
+// UpdateFields 写入单个菜单的指定列。
 func (r *MenuRepository) UpdateFields(ctx context.Context, id int64, fields map[string]any) error {
 	if len(fields) == 0 {
 		return nil
@@ -96,7 +96,7 @@ func (r *MenuRepository) UpdateFields(ctx context.Context, id int64, fields map[
 	return nil
 }
 
-// Delete soft-deletes a menu and revokes its grants atomically.
+// Delete 在一个事务里软删菜单并撤销其授权。
 func (r *MenuRepository) Delete(ctx context.Context, id int64) error {
 	return r.Transaction(ctx, func(tx Base) error {
 		if err := tx.DB(ctx).Where("menu_id = ?", id).Delete(&model.RoleMenu{}).Error; err != nil {
@@ -113,8 +113,8 @@ func (r *MenuRepository) Delete(ctx context.Context, id int64) error {
 	})
 }
 
-// CountChildren counts the direct children of a menu. Soft-deleted children are
-// included on purpose: reviving a node must not produce an orphan (ADR §9.6).
+// CountChildren 统计菜单的直接子节点。软删的子节点也算在内：
+// 恢复节点时不能造出孤儿（ADR §9.6）。
 func (r *MenuRepository) CountChildren(ctx context.Context, parentID int64) (int64, error) {
 	var count int64
 	if err := r.DB(ctx).Unscoped().Model(&model.Menu{}).Where("parent_id = ?", parentID).Count(&count).Error; err != nil {
@@ -123,8 +123,8 @@ func (r *MenuRepository) CountChildren(ctx context.Context, parentID int64) (int
 	return count, nil
 }
 
-// AllIDs returns every live menu identifier, ordered for stable output. It backs
-// the read-only full selection shown for super_admin (ADR §10).
+// AllIDs 返回全部未删除菜单的 ID，顺序稳定。它支撑超管看到的
+// 只读全选结果（ADR §10）。
 func (r *MenuRepository) AllIDs(ctx context.Context) ([]int64, error) {
 	ids := make([]int64, 0, 32)
 	if err := r.DB(ctx).Model(&model.Menu{}).Order("id ASC").Pluck("id", &ids).Error; err != nil {
@@ -133,7 +133,7 @@ func (r *MenuRepository) AllIDs(ctx context.Context) ([]int64, error) {
 	return ids, nil
 }
 
-// ListByIDs loads menus by primary key in one query.
+// ListByIDs 用一次查询按主键批量加载菜单。
 func (r *MenuRepository) ListByIDs(ctx context.Context, ids []int64) ([]*model.Menu, error) {
 	if len(ids) == 0 {
 		return nil, nil

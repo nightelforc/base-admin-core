@@ -2,8 +2,8 @@ package seeders
 
 import "github.com/nightelforc/base-admin-core/backend/internal/model"
 
-// Baseline data lives here so the seeders and the tests read the same list.
-// Field semantics follow docs/adr/0001-rbac-permission-model.md §7.
+// 基线数据集中放在这里，seeder 和测试读同一份列表。
+// 字段语义见 docs/adr/0001-rbac-permission-model.md §7。
 
 type roleSeed struct {
 	Code        string
@@ -12,16 +12,15 @@ type roleSeed struct {
 	Sort        int
 }
 
-// baselineRoles is the only preset role. super_admin is the identity of the
-// bootstrap account: it is hidden from the role APIs, cannot be assigned to
-// another account, and never receives grant rows (ADR §7.1).
+// baselineRoles 是唯一预置角色。super_admin 是引导账号的身份：
+// 它不出现在角色接口里，不能授给其他账号，也不会产生授权行（ADR §7.1）。
 var baselineRoles = []roleSeed{
 	{model.RoleCodeSuperAdmin, "超级管理员", "系统初始化账号专有身份，不出现在角色管理中", 1},
 }
 
 type menuSeed struct {
 	Name       string
-	Parent     string // parent Name, empty for roots
+	Parent     string // 上级菜单的 name，根节点为空
 	Type       string
 	Title      string
 	Path       string
@@ -32,7 +31,7 @@ type menuSeed struct {
 	AffixTab   bool
 }
 
-// baselineMenus is ordered parents-first: the seeder resolves Parent by name.
+// baselineMenus 按父节点在前的顺序排列：seeder 通过 name 解析 Parent。
 var baselineMenus = []menuSeed{
 	{
 		Name: "Dashboard", Type: model.MenuTypeCatalog, Title: "概览",
