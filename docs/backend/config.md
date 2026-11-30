@@ -30,7 +30,7 @@ cmd/server/main.go
   ├─ postgres.Open(ctx, cfg.Database.Options())
   ├─ redis.Open(ctx, cfg.Redis.Options())
   ├─ build(cfg, ...)                         service / handler 装配
-  ├─ server.NewRouter(...)                   CORS、BodyLimit、鉴权、审计
+  ├─ router.New(...)                         路由、CORS、BodyLimit、鉴权、审计
   └─ server.New(...).Run(ctx)                监听、超时、优雅退出
 ```
 
@@ -454,7 +454,7 @@ invalid configuration:
 | `pkg/redis` | `cfg.Redis.Options()` | 地址、账号、DB、超时、连接池、TLS 证书材料 |
 | `cmd/migrate` | `config.Load()`、`cfg.Database`、`cfg.Bootstrap` | Job 中执行迁移并创建首个管理员，使用与应用相同的配置 |
 | `build()` | `cfg.Security`、`cfg.JWT` | 密码策略、令牌签发 |
-| `server.NewRouter` | `cfg.CORS`、`cfg.HTTP.MaxBodyBytes`、`cfg.HTTP.TrustedProxies` | 跨域、请求体上限、可信代理 |
+| `router.New` | `cfg.CORS`、`cfg.HTTP.MaxBodyBytes`、`cfg.HTTP.TrustedProxies` | 跨域、请求体上限、可信代理 |
 | `server.New` | `cfg.HTTP` | 监听地址、传输层超时、请求超时、优雅退出 |
 | 审计中间件 | `cfg.Security.OperationLogEnabled`、`cfg.Security.OperationLogBodyLimit` | 是否记录、请求体快照上限 |
 

@@ -21,6 +21,7 @@ import (
 	"github.com/nightelforc/base-admin-core/backend/internal/middleware"
 	"github.com/nightelforc/base-admin-core/backend/internal/monitor"
 	"github.com/nightelforc/base-admin-core/backend/internal/repository"
+	"github.com/nightelforc/base-admin-core/backend/internal/router"
 	"github.com/nightelforc/base-admin-core/backend/internal/server"
 	"github.com/nightelforc/base-admin-core/backend/internal/service"
 	"github.com/nightelforc/base-admin-core/backend/internal/throttle"
@@ -118,8 +119,8 @@ func run() error {
 		return err
 	}
 
-	// 7. 路由：依赖以结构体整体传入，新增组件时只改 server.Dependencies 和这里的赋值。
-	api := server.NewRouter(server.Dependencies{
+	// 7. 路由：依赖以结构体整体传入，新增组件时只改 router.Dependencies 和这里的赋值。
+	api := router.New(router.Dependencies{
 		Config:        cfg,
 		Log:           log,
 		DB:            db,
@@ -149,7 +150,7 @@ type application struct {
 // 首个管理员由 cmd/migrate 的 Job 在服务启动前创建，应用进程不再写引导数据。
 //
 // operations 单独返回而不放进 application：它挂在路由上，与 handler 平级，
-// 且 server.New 与 NewRouter 都要用。
+// 且 server.New 与 router.New 都要用。
 func build(cfg *config.Config, log *slog.Logger, db *gorm.DB, rdb *goredis.Client) (*application, *middleware.OperationLogger, error) {
 	// 仓储层：共用一个 Base，而不是每个仓储各自持有 *gorm.DB。
 	base := repository.NewBase(db)

@@ -206,7 +206,7 @@ users.POST("", middleware.RequirePermission(model.PermUserCreate), deps.Handler.
 4. **删角色为什么报"仍被使用"？** 角色还绑着用户，先换角色再删。避免删完用户直接失去所有菜单。
 5. **改内置菜单的标题可以吗？** 可以。内置只锁结构字段（上级、类型、名称、路径、组件、权限码），展示字段都能改。
 6. **超管能不能给自己加个按钮？** 不需要，超管短路拥有一切码；也不在授权抽屉里出现。
-7. **新增一个模块要动哪里？** 四步：`seeders/data.go` 加菜单与按钮 → `model/consts.go` 加码常量 → `router.go` 挂 `RequirePermission` → 前端页面与按钮 `v-if`。
+7. **新增一个模块要动哪里？** 四步：`seeders/data.go` 加菜单与按钮 → `model/consts.go` 加码常量 → `internal/router/<模块>.go` 挂 `RequirePermission` → 前端页面与按钮 `v-if`。忘了挂码会被 `router` 包的路由完整性测试拦下来。
 8. **多角色权限怎么算？** 并集。一个人既是"审计员"又是"运营"，两边的码都生效。
 
 ## 11. 遗留

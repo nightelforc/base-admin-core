@@ -39,8 +39,9 @@ base-admin-core/
 │   │   ├── middleware/          请求 ID / 访问日志 / 恢复 / CORS / 认证 / 鉴权 / 操作日志
 │   │   ├── model/               GORM 模型与常量
 │   │   ├── repository/          数据访问层（仅此层出现 SQL）
-│   │   ├── seeders/             基线数据注册表（RBAC 定稿后加入 seeder）
-│   │   ├── server/              路由注册与优雅退出
+│   │   ├── router/              路由注册（按模块分文件，权限码与路径同处声明）
+│   │   ├── seeders/             基线数据 seeder（隐藏超管角色与菜单树）
+│   │   ├── server/              HTTP 服务生命周期、请求 deadline 与优雅退出
 │   │   ├── service/             业务逻辑层
 │   │   └── throttle/            登录失败限流（应用策略，因此不前移到 pkg）
 │   ├── pkg/                     可复用基础设施（不依赖 internal，可被其他项目 import）
