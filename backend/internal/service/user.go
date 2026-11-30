@@ -299,11 +299,18 @@ func (s *UserService) assertRoleGrant(ctx context.Context, actor Actor, userID i
 			return err
 		}
 	}
+	// super_admin belongs to the bootstrap account only. Granting it to another
+	// account is refused even for a super administrator, which also keeps the
+	// role out of the assignable set the UI shows.
+	if wantsSuper && !isSuper {
+		return apperr.ErrProtectedRole.WithMessage("系统只保留一个超级管理员账号，不能将超级管理员角色授予其他账号")
+	}
 
 	if actor.SuperAdmin {
 		return nil
 	}
-	if wantsSuper != isSuper {
+	// 非超管调用者在这里只可能试图回收超管角色：授予请求已被上一条规则拒绝。
+	if isSuper && !wantsSuper {
 		return apperr.ErrForbidden.WithMessage("只有超级管理员可以授予或回收超级管理员角色")
 	}
 

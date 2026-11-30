@@ -22,22 +22,32 @@ func TestAllSeedersAreValid(t *testing.T) {
 func TestBaselineRoles(t *testing.T) {
 	t.Parallel()
 
-	want := []string{model.RoleCodeSuperAdmin, model.RoleCodeAdmin, model.RoleCodeReadonly}
+	// 初始化只创建 super_admin：它是引导账号的专有身份，不参与角色管理，
+	// 其他角色与全部授权都由超管创建（ADR §7.1）。
+	want := []string{model.RoleCodeSuperAdmin}
 	if len(baselineRoles) != len(want) {
 		t.Fatalf("baselineRoles = %d, want %d", len(baselineRoles), len(want))
 	}
-	seen := make(map[string]bool, len(baselineRoles))
 	for i, role := range baselineRoles {
 		if role.Code != want[i] {
 			t.Errorf("baselineRoles[%d].Code = %q, want %q", i, role.Code, want[i])
 		}
-		if seen[role.Code] {
-			t.Errorf("duplicate role code %q", role.Code)
-		}
-		seen[role.Code] = true
 		if role.Name == "" {
 			t.Errorf("role %q has empty name", role.Code)
 		}
+	}
+}
+
+// 初始化不允许预置角色授权：所有 grants 从超管在界面里创建开始。
+func TestNoBaselineGrants(t *testing.T) {
+	t.Parallel()
+
+	names := make([]string, 0, len(All))
+	for _, seeder := range All {
+		names = append(names, seeder.Name)
+	}
+	if got := strings.Join(names, ","); got != "roles,menus" {
+		t.Errorf("seeders.All = %q, want %q", got, "roles,menus")
 	}
 }
 
@@ -106,61 +116,4 @@ func checkMenuShape(menu menuSeed) error {
 		}
 	}
 	return nil
-}
-
-func TestBaselineGrants(t *testing.T) {
-	t.Parallel()
-
-	menus := make(map[string]menuSeed, len(baselineMenus))
-	for _, menu := range baselineMenus {
-		menus[menu.Name] = menu
-	}
-	if _, ok := baselineGrants[model.RoleCodeSuperAdmin]; ok {
-		t.Error("super_admin must not receive grant rows: its permissions come from the code short-circuit")
-	}
-	seen := make(map[string]bool)
-	for role, names := range baselineGrants {
-		if role != model.RoleCodeAdmin && role != model.RoleCodeReadonly {
-			t.Errorf("unexpected built-in role in baselineGrants: %q", role)
-		}
-		for _, name := range names {
-			menu, ok := menus[name]
-			if !ok {
-				t.Errorf("grant %s -> %q: unknown menu", role, name)
-				continue
-			}
-			if seen[role+"/"+name] {
-				t.Errorf("duplicate grant %s -> %q", role, name)
-			}
-			seen[role+"/"+name] = true
-			if role == model.RoleCodeReadonly && menu.Type == model.MenuTypeButton {
-				t.Errorf("readonly must not receive button %q", name)
-			}
-		}
-	}
-
-	readonlyRoutable := 0
-	for _, name := range baselineGrants[model.RoleCodeReadonly] {
-		if menus[name].Type != model.MenuTypeButton {
-			readonlyRoutable++
-		}
-	}
-	if readonlyRoutable != 8 {
-		t.Errorf("readonly routable grants = %d, want 8 (2 catalogs + 6 menus)", readonlyRoutable)
-	}
-
-	adminNames := make(map[string]bool)
-	for _, name := range baselineGrants[model.RoleCodeAdmin] {
-		adminNames[name] = true
-	}
-	for _, name := range []string{"SystemMenuCreate", "SystemMenuUpdate", "SystemMenuDelete"} {
-		if adminNames[name] {
-			t.Errorf("admin must not receive %q: menu writes are super-admin only", name)
-		}
-	}
-	for _, name := range []string{"Dashboard", "Workbench", "SystemUserDelete", "SystemRoleAssign", "SystemLoginLogExport"} {
-		if !adminNames[name] {
-			t.Errorf("admin is missing baseline grant %q", name)
-		}
-	}
 }

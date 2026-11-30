@@ -136,16 +136,17 @@ ON CONFLICT (key) DO NOTHING`)
 
 ### 拆分与键
 
-- 按数据集拆 seeder（`settings`、`roles`、`menus`），不要按版本拆
+- 按数据集拆 seeder（`roles`、`menus`），不要按版本拆
   （`settings_2026_11` 没有“只跑一次”的语义）；每个 seeder 一个事务。
-- 幂等键用自然键（`key` / `code`），不要用自增 ID；固定 ID 只在被外键引用时
-  使用（如内置角色 `id = 1`）。
+- 幂等键用自然键（`code` / `name`），不要用自增 ID；本仓库的 RBAC 种子不写死
+  ID，授权行由 name/code 反查得到。固定 ID 只在一次性迁移引用外键时使用。
 - 种子数据使用固定 ID 时，把序列推到 `GREATEST(MAX(id), 1000/10000)`，后续
   通过接口创建的行不会撞号。
-- 执行顺序等于注册顺序，依赖靠顺序表达：roles → menus → grants。
+- 执行顺序等于注册顺序，依赖靠顺序表达：roles → menus。**不种授权**：
+  `role_menus` 是运营数据，部署不能替运营决定谁该有什么。
 - 每个 seeder 成功后在同一个事务里写 `seed_runs`（`applied_at`、`duration_ms`）；
   `migrate status` 展示已跑、未跑、以及已从代码移除（stale）的 seeder。
-- 目前 `seeders.All` 为空：RBAC 内容等权限模型定稿后再注册，注册即生效。
+- 当前 `seeders.All` 注册 `roles`、`menus` 两个 seeder；旧的 `grants` 已移除。
 
 ## 在 Job 中使用
 

@@ -12,13 +12,11 @@ type roleSeed struct {
 	Sort        int
 }
 
-// baselineRoles are created on the first deploy and kept as built_in = true.
-// super_admin never receives grant rows: its permissions come from the code
-// short-circuit at authentication time.
+// baselineRoles is the only preset role. super_admin is the identity of the
+// bootstrap account: it is hidden from the role APIs, cannot be assigned to
+// another account, and never receives grant rows (ADR §7.1).
 var baselineRoles = []roleSeed{
-	{model.RoleCodeSuperAdmin, "超级管理员", "内置角色，按 code 短路持有全部权限", 1},
-	{model.RoleCodeAdmin, "管理员", "除菜单管理写操作外的全部权限", 2},
-	{model.RoleCodeReadonly, "纯浏览", "全部页面可见，无写操作权限", 3},
+	{model.RoleCodeSuperAdmin, "超级管理员", "系统初始化账号专有身份，不出现在角色管理中", 1},
 }
 
 type menuSeed struct {
@@ -128,23 +126,5 @@ var baselineMenus = []menuSeed{
 	{
 		Name: "SystemOperationLogExport", Parent: "SystemOperationLog", Type: model.MenuTypeButton, Title: "导出操作日志",
 		Permission: model.PermLogExport, Sort: 1,
-	},
-}
-
-// baselineGrants lists the nodes each built-in role receives. Entries are menu
-// Names; the grants seeder resolves them to IDs. super_admin is absent by design.
-var baselineGrants = map[string][]string{
-	model.RoleCodeAdmin: {
-		"Dashboard", "Workbench",
-		"System", "SystemUser",
-		"SystemUserCreate", "SystemUserUpdate", "SystemUserDelete", "SystemUserExport", "SystemUserResetPassword",
-		"SystemRole", "SystemRoleCreate", "SystemRoleUpdate", "SystemRoleDelete", "SystemRoleAssign",
-		"SystemMenu",
-		"SystemLoginLog", "SystemLoginLogExport",
-		"SystemOperationLog", "SystemOperationLogExport",
-	},
-	model.RoleCodeReadonly: {
-		"Dashboard", "Workbench",
-		"System", "SystemUser", "SystemRole", "SystemMenu", "SystemLoginLog", "SystemOperationLog",
 	},
 }

@@ -14,12 +14,11 @@ const (
 	StatusEnabled  int16 = 1
 )
 
-// Built-in role codes. super_admin is matched by code at authentication time;
-// the other two are baseline roles created by the seeder.
+// Built-in role codes. super_admin is matched by code at authentication time,
+// is the only role the seeder creates, and is never listed by the role APIs:
+// operators create every other role themselves.
 const (
 	RoleCodeSuperAdmin = "super_admin"
-	RoleCodeAdmin      = "admin"
-	RoleCodeReadonly   = "readonly"
 )
 
 // Menu type values. The type drives how the frontend renders the record.

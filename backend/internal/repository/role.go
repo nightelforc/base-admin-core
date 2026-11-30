@@ -118,7 +118,9 @@ func (r *RoleRepository) List(ctx context.Context, filter RoleFilter) ([]*model.
 	page := filter.Page.Normalize()
 
 	build := func() *gorm.DB {
-		q := r.DB(ctx).Model(&model.Role{})
+		// super_admin is the bootstrap account's identity, not a manageable
+		// role: it never appears in the role list or the assignable options.
+		q := r.DB(ctx).Model(&model.Role{}).Where("code <> ?", model.RoleCodeSuperAdmin)
 		if keyword := strings.TrimSpace(filter.Keyword); keyword != "" {
 			like := "%" + keyword + "%"
 			q = q.Where("code ILIKE ? OR name ILIKE ?", like, like)
@@ -142,9 +144,14 @@ func (r *RoleRepository) List(ctx context.Context, filter RoleFilter) ([]*model.
 }
 
 // AllEnabled returns every active role, used to populate select options.
+// AllEnabled returns the roles an account can be assigned. super_admin is
+// excluded: only the bootstrap account holds it, so it is not a choice.
 func (r *RoleRepository) AllEnabled(ctx context.Context) ([]*model.Role, error) {
 	roles := make([]*model.Role, 0, 8)
-	err := r.DB(ctx).Where("status = ?", model.StatusEnabled).Order("sort ASC, id ASC").Find(&roles).Error
+	err := r.DB(ctx).
+		Where("status = ? AND code <> ?", model.StatusEnabled, model.RoleCodeSuperAdmin).
+		Order("sort ASC, id ASC").
+		Find(&roles).Error
 	if err != nil {
 		return nil, apperr.ErrInternal.Wrap(err)
 	}

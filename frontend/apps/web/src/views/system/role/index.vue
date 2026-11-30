@@ -377,7 +377,6 @@ const columns: DataTableColumns<SystemRoleApi.Role> = [
             h(
               NButton,
               {
-                disabled: row.code === 'super_admin',
                 size: 'small',
                 text: true,
                 onClick: () => openAssignMenus(row),

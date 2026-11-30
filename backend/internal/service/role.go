@@ -251,10 +251,5 @@ func (s *RoleService) AssignMenus(ctx context.Context, actor Actor, id int64, me
 }
 
 func isReservedRoleCode(code string) bool {
-	switch code {
-	case model.RoleCodeSuperAdmin, model.RoleCodeAdmin, model.RoleCodeReadonly:
-		return true
-	default:
-		return false
-	}
+	return code == model.RoleCodeSuperAdmin
 }

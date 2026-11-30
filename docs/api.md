@@ -187,15 +187,17 @@
 
 | 方法 | 路径 | 权限码 | 说明 |
 | --- | --- | --- | --- |
-| GET | `/roles?keyword=&status=&page=1&pageSize=20` | `system:role:list` | 分页列表 |
-| GET | `/roles/options` | `system:user:list` | 下拉选项 `[{id,code,name}]` |
-| POST | `/roles` | `system:role:create` | 创建 |
-| PUT | `/roles/:id` | `system:role:update` | 更新（内置角色不可改 code/status） |
+| GET | `/roles?keyword=&status=&page=1&pageSize=20` | `system:role:list` | 分页列表，**不含 `super_admin`** |
+| GET | `/roles/options` | `system:user:list` | 下拉选项 `[{id,code,name}]`，**不含 `super_admin`** |
+| POST | `/roles` | `system:role:create` | 创建（`code` 不可用保留值 `super_admin`） |
+| PUT | `/roles/:id` | `system:role:update` | 更新（内置角色不可改 code/status；保留 code 不能占用） |
 | DELETE | `/roles/:id` | `system:role:delete` | 删除（内置角色或仍有用户时拒绝） |
 | GET | `/roles/:id/menus` | `system:role:assign` | 已授权菜单 ID 数组；`super_admin` 返回全量（只读） |
 | PUT | `/roles/:id/menus` | `system:role:assign` | 覆盖式授权 `{"menuIds":[1,2]}`；`super_admin` 拒绝 |
 
 角色字段：`{id,code,name,description,sort,status,builtIn,userCount,createdAt}`。
+
+`super_admin` 是 bootstrap 引导账号的隐藏身份，不是可运营的角色：不出现在列表与下拉里，也不能授予任何账号（`roleIds` 含它一律 403，超管自己操作也一样）。初始化后系统只有这一个超管账号，其余角色和授权都由它登录后创建。
 
 ## 菜单
 
