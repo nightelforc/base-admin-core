@@ -1,5 +1,4 @@
 import type { PageResult } from '../types';
-
 import type { SystemMenuApi } from './menu';
 
 import { requestClient } from '#/api/request';

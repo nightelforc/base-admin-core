@@ -55,7 +55,9 @@ async function loadData() {
       page: page.value,
       pageSize: pageSize.value,
       success: query.success ?? undefined,
-      to: toISOString(query.range?.[1] ? query.range[1] + 86_399_999 : undefined),
+      to: toISOString(
+        query.range?.[1] ? query.range[1] + 86_399_999 : undefined,
+      ),
     });
     rows.value = result.list;
     total.value = result.total;
@@ -131,7 +133,10 @@ onMounted(loadData);
 </script>
 
 <template>
-  <Page description="记录每一次登录尝试，包含失败原因与来源 IP" title="登录日志">
+  <Page
+    description="记录每一次登录尝试，包含失败原因与来源 IP"
+    title="登录日志"
+  >
     <NCard size="small">
       <template #header>
         <NSpace>

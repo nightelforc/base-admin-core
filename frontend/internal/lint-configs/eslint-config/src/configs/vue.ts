@@ -70,7 +70,14 @@ export async function vue(): Promise<Linter.Config[]> {
         ],
         'vue/component-name-in-template-casing': ['error', 'PascalCase'],
         'vue/component-options-name-casing': ['error', 'PascalCase'],
-        'vue/custom-event-name-casing': ['error', 'camelCase'],
+        // v-model 的 update:* 事件按 Vue 约定使用 kebab-case，不在该规则约束内。
+        'vue/custom-event-name-casing': [
+          'error',
+          'camelCase',
+          {
+            ignores: ['/^update:/'],
+          },
+        ],
         'vue/define-macros-order': [
           'error',
           {

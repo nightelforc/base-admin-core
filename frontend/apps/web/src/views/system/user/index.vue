@@ -23,6 +23,7 @@ import {
   useMessage,
 } from 'naive-ui';
 
+import { getRoleOptionsApi } from '#/api/system/role';
 import {
   createUserApi,
   deleteUserApi,
@@ -31,7 +32,6 @@ import {
   updateUserApi,
   updateUserStatusApi,
 } from '#/api/system/user';
-import { getRoleOptionsApi } from '#/api/system/role';
 
 const message = useMessage();
 const userStore = useUserStore();
@@ -41,7 +41,9 @@ const userStore = useUserStore();
 const currentUserId = computed(() => Number(userStore.userInfo?.userId ?? 0));
 
 function canResetPassword(row: SystemUserApi.User) {
-  return !row.roleCodes.includes('super_admin') || row.id === currentUserId.value;
+  return (
+    !row.roleCodes.includes('super_admin') || row.id === currentUserId.value
+  );
 }
 
 const loading = ref(false);
@@ -52,7 +54,11 @@ const pageSize = ref(10);
 
 const roleOptions = ref<SystemRoleApi.Option[]>([]);
 
-const query = reactive<{ keyword: string; roleId: null | number; status: null | number }>({
+const query = reactive<{
+  keyword: string;
+  roleId: null | number;
+  status: null | number;
+}>({
   keyword: '',
   roleId: null,
   status: null,
@@ -289,7 +295,11 @@ const columns: DataTableColumns<SystemUserApi.User> = [
             row.roleNames.map((name, index) =>
               h(
                 NTag,
-                { key: row.roleIds[index] ?? name, size: 'small', type: 'info' },
+                {
+                  key: row.roleIds[index] ?? name,
+                  size: 'small',
+                  type: 'info',
+                },
                 { default: () => name },
               ),
             ),
@@ -321,7 +331,12 @@ const columns: DataTableColumns<SystemUserApi.User> = [
       const actions = [
         h(
           NButton,
-          { size: 'small', text: true, type: 'primary', onClick: () => openEdit(row) },
+          {
+            size: 'small',
+            text: true,
+            type: 'primary',
+            onClick: () => openEdit(row),
+          },
           { default: () => '编辑' },
         ),
       ];
@@ -330,7 +345,11 @@ const columns: DataTableColumns<SystemUserApi.User> = [
         actions.push(
           h(
             NButton,
-            { size: 'small', text: true, onClick: () => openResetPassword(row) },
+            {
+              size: 'small',
+              text: true,
+              onClick: () => openResetPassword(row),
+            },
             { default: () => '重置密码' },
           ),
         );
@@ -344,7 +363,12 @@ const columns: DataTableColumns<SystemUserApi.User> = [
         ),
         h(
           NButton,
-          { size: 'small', text: true, type: 'error', onClick: () => handleDelete(row) },
+          {
+            size: 'small',
+            text: true,
+            type: 'error',
+            onClick: () => handleDelete(row),
+          },
           { default: () => '删除' },
         ),
       );

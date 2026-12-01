@@ -46,10 +46,9 @@ const formSchema = computed((): VbenFormSchema[] => {
         .refine((value) => [...value].length >= 8, {
           message: '密码长度不能少于 8 位',
         })
-        .refine(
-          (value) => new TextEncoder().encode(value).length <= 72,
-          { message: '密码长度不能超过 72 个字节' },
-        ),
+        .refine((value) => new TextEncoder().encode(value).length <= 72, {
+          message: '密码长度不能超过 72 个字节',
+        }),
     },
     {
       fieldName: 'confirmPassword',

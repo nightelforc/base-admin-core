@@ -1,12 +1,7 @@
 import { requestClient } from '#/api/request';
 
 export namespace SystemMenuApi {
-  export type MenuType =
-    | 'button'
-    | 'catalog'
-    | 'embedded'
-    | 'link'
-    | 'menu';
+  export type MenuType = 'button' | 'catalog' | 'embedded' | 'link' | 'menu';
 
   export interface Menu {
     affixTab: boolean;

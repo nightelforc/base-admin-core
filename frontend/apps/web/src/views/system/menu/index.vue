@@ -146,7 +146,9 @@ const isEdit = ref(false);
 const editingBuiltIn = ref(false);
 const form = ref<MenuFormState>(emptyForm());
 
-const parentOptions = computed(() => toParentOptions(tree.value, form.value.id));
+const parentOptions = computed(() =>
+  toParentOptions(tree.value, form.value.id),
+);
 
 const rules: FormRules = {
   name: [
@@ -260,7 +262,11 @@ const columns: DataTableColumns<SystemMenuApi.Menu> = [
             {
               default: () => [
                 h('span', row.title),
-                h(NTag, { size: 'small', type: 'info' }, { default: () => '内置' }),
+                h(
+                  NTag,
+                  { size: 'small', type: 'info' },
+                  { default: () => '内置' },
+                ),
               ],
             },
           )
@@ -409,7 +415,10 @@ onMounted(loadData);
           />
         </NFormItem>
         <NFormItem label="标题" path="title">
-          <NInput v-model:value="form.title" placeholder="显示在菜单/面包屑上的名称" />
+          <NInput
+            v-model:value="form.title"
+            placeholder="显示在菜单/面包屑上的名称"
+          />
         </NFormItem>
         <NFormItem label="路由名称" path="name">
           <NInput
@@ -433,7 +442,10 @@ onMounted(loadData);
           />
         </NFormItem>
         <NFormItem label="重定向" path="redirect">
-          <NInput v-model:value="form.redirect" placeholder="选填，默认取第一个子菜单" />
+          <NInput
+            v-model:value="form.redirect"
+            placeholder="选填，默认取第一个子菜单"
+          />
         </NFormItem>
         <NFormItem label="外链地址" path="link">
           <NInput

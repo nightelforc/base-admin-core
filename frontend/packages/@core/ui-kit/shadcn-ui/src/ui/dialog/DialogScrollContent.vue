@@ -57,7 +57,7 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
           }
         "
       >
-        <slot></slot>
+        <slot />
 
         <DialogClose
           class="hover:bg-secondary absolute top-4 right-4 rounded-md p-0.5 transition-colors"

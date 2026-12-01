@@ -10,6 +10,6 @@ const forwardedProps = useForwardProps(props);
 
 <template>
   <DropdownMenuTrigger class="outline-hidden" v-bind="forwardedProps">
-    <slot></slot>
+    <slot />
   </DropdownMenuTrigger>
 </template>

@@ -21,6 +21,6 @@ const delegatedProps = computed(() => {
     :class="cn('text-foreground font-medium', props.class)"
     v-bind="delegatedProps"
   >
-    <slot></slot>
+    <slot />
   </DialogTitle>
 </template>

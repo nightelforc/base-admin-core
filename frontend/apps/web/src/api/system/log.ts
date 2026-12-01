@@ -54,9 +54,7 @@ export async function getLoginLogsApi(params: SystemLogApi.LoginQuery) {
   });
 }
 
-export async function getOperationLogsApi(
-  params: SystemLogApi.OperationQuery,
-) {
+export async function getOperationLogsApi(params: SystemLogApi.OperationQuery) {
   return requestClient.get<PageResult<SystemLogApi.OperationLog>>(
     '/logs/operation',
     { params },

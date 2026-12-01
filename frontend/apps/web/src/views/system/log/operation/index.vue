@@ -46,7 +46,9 @@ async function loadData() {
       keyword: query.keyword || undefined,
       page: page.value,
       pageSize: pageSize.value,
-      to: toISOString(query.range?.[1] ? query.range[1] + 86_399_999 : undefined),
+      to: toISOString(
+        query.range?.[1] ? query.range[1] + 86_399_999 : undefined,
+      ),
     });
     rows.value = result.list;
     total.value = result.total;
@@ -75,6 +77,16 @@ function formatTime(value: string) {
   return value ? value.replace('T', ' ').slice(0, 19) : '-';
 }
 
+function methodTagType(method: string): 'error' | 'info' | 'success' {
+  if (method === 'DELETE') {
+    return 'error';
+  }
+  if (method === 'POST') {
+    return 'success';
+  }
+  return 'info';
+}
+
 const columns: DataTableColumns<SystemLogApi.OperationLog> = [
   { key: 'id', title: 'ID', width: 80 },
   { key: 'username', title: '操作人', minWidth: 110 },
@@ -87,7 +99,7 @@ const columns: DataTableColumns<SystemLogApi.OperationLog> = [
         NTag,
         {
           size: 'small',
-          type: row.method === 'DELETE' ? 'error' : row.method === 'POST' ? 'success' : 'info',
+          type: methodTagType(row.method),
         },
         { default: () => row.method },
       ),
@@ -119,7 +131,12 @@ const columns: DataTableColumns<SystemLogApi.OperationLog> = [
     render: (row) =>
       h(
         NButton,
-        { size: 'small', text: true, type: 'primary', onClick: () => openDetail(row) },
+        {
+          size: 'small',
+          text: true,
+          type: 'primary',
+          onClick: () => openDetail(row),
+        },
         { default: () => '详情' },
       ),
   },
@@ -186,18 +203,30 @@ onMounted(loadData);
       title="操作详情"
     >
       <div class="flex flex-col gap-3 text-sm">
-        <div><span class="text-gray-400">操作人：</span>{{ detail?.username }}</div>
-        <div><span class="text-gray-400">接口：</span>{{ detail?.method }} {{ detail?.path }}</div>
-        <div><span class="text-gray-400">状态码：</span>{{ detail?.statusCode }}</div>
-        <div><span class="text-gray-400">耗时：</span>{{ detail?.latencyMs }} ms</div>
+        <div>
+          <span class="text-gray-400">操作人：</span>{{ detail?.username }}
+        </div>
+        <div>
+          <span class="text-gray-400">接口：</span>{{ detail?.method }}
+          {{ detail?.path }}
+        </div>
+        <div>
+          <span class="text-gray-400">状态码：</span>{{ detail?.statusCode }}
+        </div>
+        <div>
+          <span class="text-gray-400">耗时：</span>{{ detail?.latencyMs }} ms
+        </div>
         <div><span class="text-gray-400">IP：</span>{{ detail?.ip }}</div>
-        <div><span class="text-gray-400">User-Agent：</span>{{ detail?.userAgent }}</div>
+        <div>
+          <span class="text-gray-400">User-Agent：</span>{{ detail?.userAgent }}
+        </div>
         <div>
           <div class="mb-1 text-gray-400">请求体：</div>
           <pre
             class="max-h-72 overflow-auto rounded-md border border-border bg-muted p-3 text-xs leading-relaxed break-all whitespace-pre-wrap"
-            >{{ detail?.requestBody || '-' }}</pre
           >
+            {{ detail?.requestBody || '-' }}
+          </pre>
         </div>
       </div>
     </NModal>

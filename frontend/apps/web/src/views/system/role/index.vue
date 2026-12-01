@@ -1,6 +1,10 @@
 <script setup lang="ts">
-import type { DataTableColumns, FormInst, FormRules } from 'naive-ui';
-import type { TreeOption } from 'naive-ui';
+import type {
+  DataTableColumns,
+  FormInst,
+  FormRules,
+  TreeOption,
+} from 'naive-ui';
 
 import type { SystemMenuApi } from '#/api/system/menu';
 import type { SystemRoleApi } from '#/api/system/role';
@@ -28,12 +32,12 @@ import {
   useMessage,
 } from 'naive-ui';
 
-import { getRoleMenusApi } from '#/api/system/role';
 import {
   assignRoleMenusApi,
   createRoleApi,
   deleteRoleApi,
   getRoleListApi,
+  getRoleMenusApi,
   updateRoleApi,
 } from '#/api/system/role';
 
@@ -118,7 +122,9 @@ const rules: FormRules = {
       trigger: ['blur', 'input'],
     },
   ],
-  name: [{ required: true, message: '请输入角色名称', trigger: ['blur', 'input'] }],
+  name: [
+    { required: true, message: '请输入角色名称', trigger: ['blur', 'input'] },
+  ],
 };
 
 function openCreate() {
@@ -230,7 +236,9 @@ function walkMenus(
   }
 }
 
-const menuTreeOptions = computed<TreeOption[]>(() => toTreeOptions(menuTree.value));
+const menuTreeOptions = computed<TreeOption[]>(() =>
+  toTreeOptions(menuTree.value),
+);
 
 const menuIndex = computed(() => {
   const byID = new Map<number, SystemMenuApi.Menu>();
@@ -247,7 +255,9 @@ const selectedKeys = computed<Array<number | string>>({
   },
 });
 const selectedNode = computed(() =>
-  selectedNodeKey.value === null ? undefined : menuIndex.value.get(selectedNodeKey.value),
+  selectedNodeKey.value === null
+    ? undefined
+    : menuIndex.value.get(selectedNodeKey.value),
 );
 
 /** 勾选页面只代表“能进入”，动作权限必须单独勾按钮，因此这里不做级联。 */
@@ -290,7 +300,7 @@ function withAncestors(keys: number[]): number[] {
       parent = parentOf.get(parent);
     }
   }
-  return [...result].sort((a, b) => a - b);
+  return [...result].toSorted((a, b) => a - b);
 }
 
 async function openAssignMenus(row: SystemRoleApi.Role) {
@@ -309,7 +319,10 @@ async function handleAssignMenus() {
   }
   menuSubmitting.value = true;
   try {
-    await assignRoleMenusApi(assignTarget.value.id, withAncestors(selectedMenuIds.value));
+    await assignRoleMenusApi(
+      assignTarget.value.id,
+      withAncestors(selectedMenuIds.value),
+    );
     message.success('权限已保存');
     menuDrawerVisible.value = false;
   } finally {
@@ -333,7 +346,11 @@ const columns: DataTableColumns<SystemRoleApi.Role> = [
             {
               default: () => [
                 h('span', row.code),
-                h(NTag, { size: 'small', type: 'info' }, { default: () => '内置' }),
+                h(
+                  NTag,
+                  { size: 'small', type: 'info' },
+                  { default: () => '内置' },
+                ),
               ],
             },
           )
@@ -370,7 +387,12 @@ const columns: DataTableColumns<SystemRoleApi.Role> = [
           default: () => [
             h(
               NButton,
-              { size: 'small', text: true, type: 'primary', onClick: () => openEdit(row) },
+              {
+                size: 'small',
+                text: true,
+                type: 'primary',
+                onClick: () => openEdit(row),
+              },
               { default: () => '编辑' },
             ),
             h(
@@ -483,7 +505,10 @@ onMounted(loadData);
           />
         </NFormItem>
         <NFormItem label="角色名称" path="name">
-          <NInput v-model:value="formState.name" placeholder="例如 系统管理员" />
+          <NInput
+            v-model:value="formState.name"
+            placeholder="例如 系统管理员"
+          />
         </NFormItem>
         <NFormItem label="排序" path="sort">
           <NInputNumber v-model:value="formState.sort" :min="0" />
@@ -514,7 +539,10 @@ onMounted(loadData);
     </NModal>
 
     <NDrawer v-model:show="menuDrawerVisible" :width="460">
-      <NDrawerContent :title="`分配权限 - ${assignTarget?.name ?? ''}`" closable>
+      <NDrawerContent
+        :title="`分配权限 - ${assignTarget?.name ?? ''}`"
+        closable
+      >
         <NAlert :show-icon="false" type="info">
           勾选页面只代表可以进入；新增、编辑、删除等动作需要单独勾选按钮节点，两者互不联动。
         </NAlert>
@@ -522,10 +550,18 @@ onMounted(loadData);
           <span class="text-xs text-gray-500">
             当前节点：{{ selectedNode?.title ?? '未选择（点击树节点后操作）' }}
           </span>
-          <NButton :disabled="!selectedNode" size="tiny" @click="toggleSubtree(true)">
+          <NButton
+            :disabled="!selectedNode"
+            size="tiny"
+            @click="toggleSubtree(true)"
+          >
             全选本节点
           </NButton>
-          <NButton :disabled="!selectedNode" size="tiny" @click="toggleSubtree(false)">
+          <NButton
+            :disabled="!selectedNode"
+            size="tiny"
+            @click="toggleSubtree(false)"
+          >
             清空本节点
           </NButton>
         </NSpace>
@@ -541,7 +577,11 @@ onMounted(loadData);
         <template #footer>
           <NSpace justify="end">
             <NButton @click="menuDrawerVisible = false">取消</NButton>
-            <NButton :loading="menuSubmitting" type="primary" @click="handleAssignMenus">
+            <NButton
+              :loading="menuSubmitting"
+              type="primary"
+              @click="handleAssignMenus"
+            >
               保存
             </NButton>
           </NSpace>

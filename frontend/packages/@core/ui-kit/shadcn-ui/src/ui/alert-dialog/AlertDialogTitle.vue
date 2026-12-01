@@ -25,6 +25,6 @@ const forwardedProps = useForwardProps(delegatedProps);
       cn('text-lg leading-none font-semibold tracking-tight', props.class)
     "
   >
-    <slot></slot>
+    <slot />
   </AlertDialogTitle>
 </template>
