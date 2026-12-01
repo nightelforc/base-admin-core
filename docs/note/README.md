@@ -10,6 +10,8 @@
 | [Redis客户端为什么没做成全局变量.md](Redis客户端为什么没做成全局变量.md) | 依赖注入 vs 包级全局变量 | 全局省的是打字时间，注入省的是排查时间 |
 | [context.Value的key为什么不能用string.md](context.Value的key为什么不能用string.md) | `context` 传值的 key 类型选择 | string key 没有类型边界；未导出命名类型让类型系统替你上锁 |
 | [RBAC权限模型讲解.md](RBAC权限模型讲解.md) | RBAC 的设计取舍、逐请求判权、初始化与授权流程 | 权限码是菜单节点上的字段，授权就是勾节点；超管靠 code 短路且全局唯一 |
+| [刷新令牌一次性使用.md](刷新令牌一次性使用.md) | 刷新令牌轮换、重放检测、跨标签页并发与吊销语义 | 旧票不是"过期才失效"，而是"被换掉就失效"；服务端存指纹，Lua 原子比较 |
+| [Bearer与OAuth2和JWT的区别.md](Bearer与OAuth2和JWT的区别.md) | OAuth2 / JWT / Bearer 三个层次与常见误解 | OAuth2 是协议，JWT 是格式，Bearer 是传输方案 |
 
 ## 写笔记的约定
 
