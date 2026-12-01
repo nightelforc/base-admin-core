@@ -139,10 +139,11 @@ func (s *UserService) Create(ctx context.Context, actor Actor, in CreateUserInpu
 	if err := s.hasher.Validate(in.Password); err != nil {
 		return 0, err
 	}
-	if err := s.assertRoles(ctx, in.RoleIDs, true); err != nil {
+	roleIDs := uniqueIDs(in.RoleIDs)
+	if err := s.assertRoles(ctx, roleIDs, true); err != nil {
 		return 0, err
 	}
-	if err := s.assertRoleGrant(ctx, actor, 0, in.RoleIDs); err != nil {
+	if err := s.assertRoleGrant(ctx, actor, 0, roleIDs); err != nil {
 		return 0, err
 	}
 
@@ -168,10 +169,7 @@ func (s *UserService) Create(ctx context.Context, actor Actor, in CreateUserInpu
 		Remark:       strings.TrimSpace(in.Remark),
 		Status:       statusOrDefault(in.Status),
 	}
-	if err := s.users.Create(ctx, user); err != nil {
-		return 0, err
-	}
-	if err := s.users.ReplaceRoles(ctx, user.ID, in.RoleIDs); err != nil {
+	if err := s.users.CreateWithRoles(ctx, user, roleIDs); err != nil {
 		return 0, err
 	}
 	return user.ID, nil
@@ -189,10 +187,11 @@ func (s *UserService) Update(ctx context.Context, actor Actor, id int64, in Upda
 			return err
 		}
 	}
-	if err := s.assertRoles(ctx, in.RoleIDs, true); err != nil {
+	roleIDs := uniqueIDs(in.RoleIDs)
+	if err := s.assertRoles(ctx, roleIDs, true); err != nil {
 		return err
 	}
-	if err := s.assertRoleGrant(ctx, actor, id, in.RoleIDs); err != nil {
+	if err := s.assertRoleGrant(ctx, actor, id, roleIDs); err != nil {
 		return err
 	}
 
@@ -200,16 +199,13 @@ func (s *UserService) Update(ctx context.Context, actor Actor, id int64, in Upda
 	if err := s.revokeSessionsForStatusChange(ctx, id, status); err != nil {
 		return err
 	}
-	if err := s.users.UpdateFields(ctx, id, map[string]any{
+	return s.users.UpdateWithRoles(ctx, id, map[string]any{
 		"nickname": strings.TrimSpace(in.Nickname),
 		"email":    strings.TrimSpace(in.Email),
 		"phone":    strings.TrimSpace(in.Phone),
 		"remark":   strings.TrimSpace(in.Remark),
 		"status":   status,
-	}); err != nil {
-		return err
-	}
-	return s.users.ReplaceRoles(ctx, id, in.RoleIDs)
+	}, roleIDs)
 }
 
 // Delete 软删账号。

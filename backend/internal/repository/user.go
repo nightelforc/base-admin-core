@@ -62,7 +62,38 @@ func (r *UserRepository) ExistsByUsername(ctx context.Context, username string, 
 
 // Create 插入账号。
 func (r *UserRepository) Create(ctx context.Context, user *model.User) error {
-	if err := r.DB(ctx).Create(user).Error; err != nil {
+	return createUser(ctx, r.Base, user)
+}
+
+// CreateWithRoles 在一个事务里创建账号并写入角色分配。
+// 两者必须一起可见：角色写入失败时，账号不能残留。
+func (r *UserRepository) CreateWithRoles(ctx context.Context, user *model.User, roleIDs []int64) error {
+	return r.Transaction(ctx, func(tx Base) error {
+		if err := createUser(ctx, tx, user); err != nil {
+			return err
+		}
+		return replaceRoles(ctx, tx, user.ID, roleIDs)
+	})
+}
+
+// UpdateFields 写入单个账号的指定列。
+func (r *UserRepository) UpdateFields(ctx context.Context, id int64, fields map[string]any) error {
+	return updateFields(ctx, r.Base, id, fields)
+}
+
+// UpdateWithRoles 在一个事务里更新账号资料并覆盖角色分配。
+// 任一步失败都整体回滚，避免资料已改而角色未变。
+func (r *UserRepository) UpdateWithRoles(ctx context.Context, id int64, fields map[string]any, roleIDs []int64) error {
+	return r.Transaction(ctx, func(tx Base) error {
+		if err := updateFields(ctx, tx, id, fields); err != nil {
+			return err
+		}
+		return replaceRoles(ctx, tx, id, roleIDs)
+	})
+}
+
+func createUser(ctx context.Context, base Base, user *model.User) error {
+	if err := base.DB(ctx).Create(user).Error; err != nil {
 		if isUniqueViolation(err) {
 			return apperr.ErrUsernameTaken
 		}
@@ -71,12 +102,11 @@ func (r *UserRepository) Create(ctx context.Context, user *model.User) error {
 	return nil
 }
 
-// UpdateFields 写入单个账号的指定列。
-func (r *UserRepository) UpdateFields(ctx context.Context, id int64, fields map[string]any) error {
+func updateFields(ctx context.Context, base Base, id int64, fields map[string]any) error {
 	if len(fields) == 0 {
 		return nil
 	}
-	result := r.DB(ctx).Model(&model.User{}).Where("id = ?", id).Updates(fields)
+	result := base.DB(ctx).Model(&model.User{}).Where("id = ?", id).Updates(fields)
 	if result.Error != nil {
 		if isUniqueViolation(result.Error) {
 			return apperr.ErrUsernameTaken
@@ -242,25 +272,23 @@ func (r *UserRepository) RoleIDsOfUser(ctx context.Context, userID int64) ([]int
 	return ids, nil
 }
 
-// ReplaceRoles 在一个事务里覆盖式替换账号的角色分配。
-func (r *UserRepository) ReplaceRoles(ctx context.Context, userID int64, roleIDs []int64) error {
-	return r.Transaction(ctx, func(tx Base) error {
-		if err := tx.DB(ctx).Where("user_id = ?", userID).Delete(&model.UserRole{}).Error; err != nil {
-			return apperr.ErrInternal.Wrap(err)
-		}
-		if len(roleIDs) == 0 {
-			return nil
-		}
-		now := time.Now().UTC()
-		links := make([]model.UserRole, 0, len(roleIDs))
-		for _, roleID := range roleIDs {
-			links = append(links, model.UserRole{UserID: userID, RoleID: roleID, CreatedAt: now})
-		}
-		if err := tx.DB(ctx).Create(&links).Error; err != nil {
-			return apperr.ErrInternal.Wrap(err)
-		}
+// replaceRoles 在 base 上覆盖账号的角色分配；调用方负责事务边界。
+func replaceRoles(ctx context.Context, base Base, userID int64, roleIDs []int64) error {
+	if err := base.DB(ctx).Where("user_id = ?", userID).Delete(&model.UserRole{}).Error; err != nil {
+		return apperr.ErrInternal.Wrap(err)
+	}
+	if len(roleIDs) == 0 {
 		return nil
-	})
+	}
+	now := time.Now().UTC()
+	links := make([]model.UserRole, 0, len(roleIDs))
+	for _, roleID := range roleIDs {
+		links = append(links, model.UserRole{UserID: userID, RoleID: roleID, CreatedAt: now})
+	}
+	if err := base.DB(ctx).Create(&links).Error; err != nil {
+		return apperr.ErrInternal.Wrap(err)
+	}
+	return nil
 }
 
 // PermissionCodes 返回账号通过角色获得的去重权限码。
