@@ -18,6 +18,10 @@ import (
 // 因此在这里显式拒绝。
 const maxBytes = 72
 
+// maxCost 是 bcrypt 工作因子的可配置上限。启动时配置层已按 4-16 校验；
+// 这里再兜一层，避免直接构造 Hasher 时配出一次哈希要数秒的值。
+const maxCost = 16
+
 // Hasher 以可配置的 bcrypt cost 哈希并校验密码，并强制执行配置的最小长度。
 type Hasher struct {
 	cost      int
@@ -26,16 +30,17 @@ type Hasher struct {
 
 // Options 配置 Hasher。
 type Options struct {
-	// Cost 是 bcrypt 工作因子；超出范围的值回落到 bcrypt 默认值，使错误的环境变量安全降级。
+	// Cost 是 bcrypt 工作因子；超出 4-16 的值回落到 bcrypt 默认值，
+	// 与配置层 SECURITY_BCRYPT_COST 的范围一致，使错误输入安全降级。
 	Cost int
-	// MinLength 是可接受的最短密码；低于 8 的值会被抬高。
+	// MinLength 是可接受的最短密码；低于 8 的值会被抬高，与配置层下限一致。
 	MinLength int
 }
 
 // NewHasher 根据配置构建哈希器。
 func NewHasher(opts Options) *Hasher {
 	cost := opts.Cost
-	if cost < bcrypt.MinCost || cost > bcrypt.MaxCost {
+	if cost < bcrypt.MinCost || cost > maxCost {
 		cost = bcrypt.DefaultCost
 	}
 	minLength := opts.MinLength
@@ -60,6 +65,29 @@ func (h *Hasher) Hash(plain string) (string, error) {
 // Verify 报告 plain 是否与已存储的摘要匹配。
 func (h *Hasher) Verify(digest, plain string) bool {
 	return bcrypt.CompareHashAndPassword([]byte(digest), []byte(plain)) == nil
+}
+
+// NeedsRehash 报告 digest 的 cost 是否低于当前配置，或摘要是否无法解析。
+//
+// 只比较“更低”：把配置调小后不做降级，避免无谓地削弱已有摘要。
+func (h *Hasher) NeedsRehash(digest string) bool {
+	cost, err := bcrypt.Cost([]byte(digest))
+	if err != nil {
+		return true
+	}
+	return cost < h.cost
+}
+
+// Rehash 用当前 cost 重新计算摘要，但刻意不执行密码策略校验。
+//
+// 它是登录成功后的透明升级入口：策略可能在摘要生成之后收紧，
+// 若在这里重新 Validate，存量用户会被迫改密，而不是悄悄升级。
+func (h *Hasher) Rehash(plain string) (string, error) {
+	digest, err := bcrypt.GenerateFromPassword([]byte(plain), h.cost)
+	if err != nil {
+		return "", fmt.Errorf("rehash password: %w", err)
+	}
+	return string(digest), nil
 }
 
 // Validate 执行密码策略：长度有界，且至少包含一个字母和一个数字。

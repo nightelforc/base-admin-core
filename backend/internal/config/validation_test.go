@@ -142,6 +142,52 @@ redis:
 	}
 }
 
+// TestValidateSecurityPolicyBounds 钉住密码策略的配置边界：它们必须与
+// password.Hasher 的运行时兜底一致，否则会出现"配置接受、启动后行为不同"。
+func TestValidateSecurityPolicyBounds(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		value string
+		want  string
+	}{
+		{
+			name: "bcrypt cost above the usable maximum",
+			value: `
+security:
+  bcrypt_cost: 17
+`,
+			want: "SECURITY_BCRYPT_COST must be at most 16",
+		},
+		{
+			name: "min length below the hasher floor",
+			value: `
+security:
+  password_min_length: 7
+`,
+			want: "SECURITY_PASSWORD_MIN_LENGTH must be at least 8",
+		},
+		{
+			name: "min length above the sanity maximum",
+			value: `
+security:
+  password_min_length: 65
+`,
+			want: "SECURITY_PASSWORD_MIN_LENGTH must be at most 64",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := writeConfig(t, tc.value)
+			t.Setenv(ConfigFileEnv, path)
+			t.Setenv("JWT_SECRET", strings.Repeat("a", 32))
+
+			_, err := Load()
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("Load error = %v, want it to mention %q", err, tc.want)
+			}
+		})
+	}
+}
+
 // TestDescribeSchemaField 钉住 tag → 文案的映射；新增 tag 时这里会提示补翻译。
 func TestDescribeSchemaField(t *testing.T) {
 	for _, tc := range []struct {

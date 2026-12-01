@@ -120,6 +120,14 @@ func (s *AuthService) Login(ctx context.Context, in LoginInput) (*TokenPair, err
 		return nil, apperr.ErrBadCredentials
 	}
 
+	// 登录成功后透明升级过期的 bcrypt cost。尽力而为：写回失败不影响
+	// 本次登录，下一次登录会再尝试。
+	if s.hasher.NeedsRehash(user.PasswordHash) {
+		if digest, err := s.hasher.Rehash(in.Password); err == nil {
+			_ = s.users.UpdateFields(ctx, user.ID, map[string]any{"password_hash": digest})
+		}
+	}
+
 	if err := s.throttle.Reset(ctx, username, in.IP); err != nil {
 		return nil, err
 	}

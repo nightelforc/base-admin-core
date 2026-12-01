@@ -140,8 +140,8 @@ jwt:
   refresh_ttl: 168h                   # L3 必须大于 access_ttl
 
 security:
-  bcrypt_cost: 10                     # L3 4-31
-  password_min_length: 8              # L3 6-64
+  bcrypt_cost: 10                     # L3 4-16
+  password_min_length: 8              # L3 8-64（字符数；bcrypt 另有 72 字节上限）
   login_max_attempts: 5               # L3
   login_window: 15m                   # L3
   login_block_duration: 15m           # L3
