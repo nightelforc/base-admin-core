@@ -19,10 +19,8 @@ import {
 } from 'naive-ui';
 
 import { getOperationLogsApi } from '#/api/system/log';
+import { createLatestList } from '#/utils/latest-list';
 
-const loading = ref(false);
-const rows = ref<SystemLogApi.OperationLog[]>([]);
-const total = ref(0);
 const page = ref(1);
 const pageSize = ref(20);
 
@@ -38,24 +36,23 @@ function toISOString(value: null | number | undefined) {
   return value ? new Date(value).toISOString() : undefined;
 }
 
-async function loadData() {
-  loading.value = true;
-  try {
-    const result = await getOperationLogsApi({
-      from: toISOString(query.range?.[0]),
-      keyword: query.keyword || undefined,
-      page: page.value,
-      pageSize: pageSize.value,
-      to: toISOString(
-        query.range?.[1] ? query.range[1] + 86_399_999 : undefined,
-      ),
-    });
-    rows.value = result.list;
-    total.value = result.total;
-  } finally {
-    loading.value = false;
-  }
-}
+// 筛选条件与页码同步改、结果异步回：由 createLatestList 保证只有最新一次查询落地。
+const {
+  loading,
+  reload: loadData,
+  rows,
+  total,
+} = createLatestList<SystemLogApi.OperationLog>(() =>
+  getOperationLogsApi({
+    from: toISOString(query.range?.[0]),
+    keyword: query.keyword || undefined,
+    page: page.value,
+    pageSize: pageSize.value,
+    to: toISOString(
+      query.range?.[1] ? query.range[1] + 86_399_999 : undefined,
+    ),
+  }),
+);
 
 function handleSearch() {
   page.value = 1;

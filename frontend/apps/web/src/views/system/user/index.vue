@@ -33,6 +33,7 @@ import {
   updateUserApi,
   updateUserStatusApi,
 } from '#/api/system/user';
+import { createLatestList } from '#/utils/latest-list';
 
 const message = useMessage();
 const userStore = useUserStore();
@@ -61,9 +62,6 @@ const canOperateUser = computed(
     canUpdateUser.value || canResetUserPassword.value || canDeleteUser.value,
 );
 
-const loading = ref(false);
-const rows = ref<SystemUserApi.User[]>([]);
-const total = ref(0);
 const page = ref(1);
 const pageSize = ref(10);
 
@@ -86,22 +84,21 @@ const statusOptions = [
 
 const roleSelectOptions = ref<{ label: string; value: number }[]>([]);
 
-async function loadData() {
-  loading.value = true;
-  try {
-    const result = await getUserListApi({
-      keyword: query.keyword || undefined,
-      page: page.value,
-      pageSize: pageSize.value,
-      roleId: query.roleId ?? undefined,
-      status: query.status ?? undefined,
-    });
-    rows.value = result.list;
-    total.value = result.total;
-  } finally {
-    loading.value = false;
-  }
-}
+// 筛选条件与页码同步改、结果异步回：由 createLatestList 保证只有最新一次查询落地。
+const {
+  loading,
+  reload: loadData,
+  rows,
+  total,
+} = createLatestList<SystemUserApi.User>(() =>
+  getUserListApi({
+    keyword: query.keyword || undefined,
+    page: page.value,
+    pageSize: pageSize.value,
+    roleId: query.roleId ?? undefined,
+    status: query.status ?? undefined,
+  }),
+);
 
 async function loadRoles() {
   roleOptions.value = await getRoleOptionsApi();

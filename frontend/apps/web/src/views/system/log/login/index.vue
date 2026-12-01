@@ -1,4 +1,4 @@
-﻿<script setup lang="ts">
+<script setup lang="ts">
 import type { DataTableColumns } from 'naive-ui';
 
 import type { SystemLogApi } from '#/api/system/log';
@@ -19,10 +19,8 @@ import {
 } from 'naive-ui';
 
 import { getLoginLogsApi } from '#/api/system/log';
+import { createLatestList } from '#/utils/latest-list';
 
-const loading = ref(false);
-const rows = ref<SystemLogApi.LoginLog[]>([]);
-const total = ref(0);
 const page = ref(1);
 const pageSize = ref(20);
 
@@ -45,26 +43,25 @@ function toISOString(value: null | number | undefined) {
   return value ? new Date(value).toISOString() : undefined;
 }
 
-async function loadData() {
-  loading.value = true;
-  try {
-    const result = await getLoginLogsApi({
-      // 结束时间取当天 23:59:59，避免只查到 00:00:00
-      from: toISOString(query.range?.[0]),
-      keyword: query.keyword || undefined,
-      page: page.value,
-      pageSize: pageSize.value,
-      success: query.success ?? undefined,
-      to: toISOString(
-        query.range?.[1] ? query.range[1] + 86_399_999 : undefined,
-      ),
-    });
-    rows.value = result.list;
-    total.value = result.total;
-  } finally {
-    loading.value = false;
-  }
-}
+// 筛选条件与页码同步改、结果异步回：由 createLatestList 保证只有最新一次查询落地。
+const {
+  loading,
+  reload: loadData,
+  rows,
+  total,
+} = createLatestList<SystemLogApi.LoginLog>(() =>
+  getLoginLogsApi({
+    // 结束时间取当天 23:59:59，避免只查到 00:00:00
+    from: toISOString(query.range?.[0]),
+    keyword: query.keyword || undefined,
+    page: page.value,
+    pageSize: pageSize.value,
+    success: query.success ?? undefined,
+    to: toISOString(
+      query.range?.[1] ? query.range[1] + 86_399_999 : undefined,
+    ),
+  }),
+);
 
 function handleSearch() {
   page.value = 1;

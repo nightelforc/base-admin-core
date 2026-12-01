@@ -42,6 +42,7 @@ import {
   getRoleMenusApi,
   updateRoleApi,
 } from '#/api/system/role';
+import { createLatestList } from '#/utils/latest-list';
 import { createLatestRequest } from '#/utils/latest-request';
 
 const message = useMessage();
@@ -61,9 +62,6 @@ const canOperateRole = computed(
     canDeleteRole.value,
 );
 
-const loading = ref(false);
-const rows = ref<SystemRoleApi.Role[]>([]);
-const total = ref(0);
 const page = ref(1);
 const pageSize = ref(10);
 
@@ -77,21 +75,20 @@ const statusOptions = [
   { label: '禁用', value: 0 },
 ];
 
-async function loadData() {
-  loading.value = true;
-  try {
-    const result = await getRoleListApi({
-      keyword: query.keyword || undefined,
-      page: page.value,
-      pageSize: pageSize.value,
-      status: query.status ?? undefined,
-    });
-    rows.value = result.list;
-    total.value = result.total;
-  } finally {
-    loading.value = false;
-  }
-}
+// 筛选条件与页码同步改、结果异步回：由 createLatestList 保证只有最新一次查询落地。
+const {
+  loading,
+  reload: loadData,
+  rows,
+  total,
+} = createLatestList<SystemRoleApi.Role>(() =>
+  getRoleListApi({
+    keyword: query.keyword || undefined,
+    page: page.value,
+    pageSize: pageSize.value,
+    status: query.status ?? undefined,
+  }),
+);
 
 function handleSearch() {
   page.value = 1;
