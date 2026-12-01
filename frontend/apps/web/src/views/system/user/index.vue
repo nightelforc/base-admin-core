@@ -6,6 +6,7 @@ import type { SystemUserApi } from '#/api/system/user';
 
 import { computed, h, onMounted, reactive, ref } from 'vue';
 
+import { useAccess } from '@vben/access';
 import { Page } from '@vben/common-ui';
 import { useUserStore } from '@vben/stores';
 
@@ -45,6 +46,20 @@ function canResetPassword(row: SystemUserApi.User) {
     !row.roleCodes.includes('super_admin') || row.id === currentUserId.value
   );
 }
+
+const { hasAccessByCodes } = useAccess();
+
+// 按钮显隐只是体验，接口仍由后端按权限码拦截。
+const canCreateUser = computed(() => hasAccessByCodes(['system:user:create']));
+const canUpdateUser = computed(() => hasAccessByCodes(['system:user:update']));
+const canDeleteUser = computed(() => hasAccessByCodes(['system:user:delete']));
+const canResetUserPassword = computed(() =>
+  hasAccessByCodes(['system:user:reset-password']),
+);
+const canOperateUser = computed(
+  () =>
+    canUpdateUser.value || canResetUserPassword.value || canDeleteUser.value,
+);
 
 const loading = ref(false);
 const rows = ref<SystemUserApi.User[]>([]);
@@ -327,56 +342,69 @@ const columns: DataTableColumns<SystemUserApi.User> = [
     key: 'actions',
     title: '操作',
     width: 260,
-    render: (row) => {
-      const actions = [
-        h(
-          NButton,
-          {
-            size: 'small',
-            text: true,
-            type: 'primary',
-            onClick: () => openEdit(row),
-          },
-          { default: () => '编辑' },
-        ),
-      ];
-
-      if (canResetPassword(row)) {
-        actions.push(
-          h(
-            NButton,
-            {
-              size: 'small',
-              text: true,
-              onClick: () => openResetPassword(row),
-            },
-            { default: () => '重置密码' },
-          ),
-        );
-      }
-
-      actions.push(
-        h(
-          NButton,
-          { size: 'small', text: true, onClick: () => handleToggleStatus(row) },
-          { default: () => (row.status === 1 ? '禁用' : '启用') },
-        ),
-        h(
-          NButton,
-          {
-            size: 'small',
-            text: true,
-            type: 'error',
-            onClick: () => handleDelete(row),
-          },
-          { default: () => '删除' },
-        ),
-      );
-
-      return h(NSpace, { size: 4 }, { default: () => actions });
-    },
+    render: (row) =>
+      h(
+        NSpace,
+        { size: 4 },
+        {
+          default: () => [
+            canUpdateUser.value &&
+              h(
+                NButton,
+                {
+                  size: 'small',
+                  text: true,
+                  type: 'primary',
+                  onClick: () => openEdit(row),
+                },
+                { default: () => '编辑' },
+              ),
+            canResetUserPassword.value &&
+              canResetPassword(row) &&
+              h(
+                NButton,
+                {
+                  size: 'small',
+                  text: true,
+                  onClick: () => openResetPassword(row),
+                },
+                { default: () => '重置密码' },
+              ),
+            canUpdateUser.value &&
+              h(
+                NButton,
+                {
+                  size: 'small',
+                  text: true,
+                  onClick: () => handleToggleStatus(row),
+                },
+                { default: () => (row.status === 1 ? '禁用' : '启用') },
+              ),
+            canDeleteUser.value &&
+              h(
+                NButton,
+                {
+                  size: 'small',
+                  text: true,
+                  type: 'error',
+                  onClick: () => handleDelete(row),
+                },
+                { default: () => '删除' },
+              ),
+          ],
+        },
+      ),
   },
 ];
+
+// 没有任何操作权限时整列隐藏，避免只读账号看到空“操作”列。
+const visibleColumns = computed(() =>
+  canOperateUser.value
+    ? columns
+    : columns.filter(
+        (column) => !('key' in column) || column.key !== 'actions',
+      ),
+);
 
 const pagination = computed(() => ({
   itemCount: total.value,
@@ -431,11 +459,13 @@ onMounted(async () => {
         </NSpace>
       </template>
       <template #header-extra>
-        <NButton type="primary" @click="openCreate">新增用户</NButton>
+        <NButton v-if="canCreateUser" type="primary" @click="openCreate">
+          新增用户
+        </NButton>
       </template>
 
       <NDataTable
-        :columns="columns"
+        :columns="visibleColumns"
         :data="rows"
         :loading="loading"
         :pagination="pagination"

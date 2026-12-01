@@ -10,6 +10,7 @@ import type { SystemMenuApi } from '#/api/system/menu';
 
 import { computed, h, onMounted, ref } from 'vue';
 
+import { useAccess } from '@vben/access';
 import { Page } from '@vben/common-ui';
 
 import {
@@ -38,6 +39,15 @@ import {
 } from '#/api/system/menu';
 
 const message = useMessage();
+const { hasAccessByCodes } = useAccess();
+
+// 按钮显隐只是体验，接口仍由后端按权限码拦截。
+const canCreateMenu = computed(() => hasAccessByCodes(['system:menu:create']));
+const canUpdateMenu = computed(() => hasAccessByCodes(['system:menu:update']));
+const canDeleteMenu = computed(() => hasAccessByCodes(['system:menu:delete']));
+const canOperateMenu = computed(
+  () => canCreateMenu.value || canUpdateMenu.value || canDeleteMenu.value,
+);
 
 const loading = ref(false);
 const tree = ref<SystemMenuApi.Menu[]>([]);
@@ -314,42 +324,54 @@ const columns: DataTableColumns<SystemMenuApi.Menu> = [
         { size: 4 },
         {
           default: () => [
-            h(
-              NButton,
-              {
-                size: 'small',
-                text: true,
-                type: 'primary',
-                onClick: () => openEdit(row),
-              },
-              { default: () => '编辑' },
-            ),
-            h(
-              NButton,
-              {
-                disabled: row.type !== 'catalog' && row.type !== 'menu',
-                size: 'small',
-                text: true,
-                onClick: () => openCreate(row),
-              },
-              { default: () => '新增子项' },
-            ),
-            h(
-              NButton,
-              {
-                disabled: row.builtIn,
-                size: 'small',
-                text: true,
-                type: 'error',
-                onClick: () => handleDelete(row),
-              },
-              { default: () => '删除' },
-            ),
+            canUpdateMenu.value &&
+              h(
+                NButton,
+                {
+                  size: 'small',
+                  text: true,
+                  type: 'primary',
+                  onClick: () => openEdit(row),
+                },
+                { default: () => '编辑' },
+              ),
+            canCreateMenu.value &&
+              h(
+                NButton,
+                {
+                  disabled: row.type !== 'catalog' && row.type !== 'menu',
+                  size: 'small',
+                  text: true,
+                  onClick: () => openCreate(row),
+                },
+                { default: () => '新增子项' },
+              ),
+            canDeleteMenu.value &&
+              h(
+                NButton,
+                {
+                  disabled: row.builtIn,
+                  size: 'small',
+                  text: true,
+                  type: 'error',
+                  onClick: () => handleDelete(row),
+                },
+                { default: () => '删除' },
+              ),
           ],
         },
       ),
   },
 ];
+
+// 没有任何操作权限时整列隐藏，避免只读账号看到空“操作”列。
+const visibleColumns = computed(() =>
+  canOperateMenu.value
+    ? columns
+    : columns.filter(
+        (column) => !('key' in column) || column.key !== 'actions',
+      ),
+);
 
 onMounted(loadData);
 </script>
@@ -363,12 +385,14 @@ onMounted(loadData);
       <template #header-extra>
         <NSpace>
           <NButton @click="loadData">刷新</NButton>
-          <NButton type="primary" @click="openCreate()">新增菜单</NButton>
+          <NButton v-if="canCreateMenu" type="primary" @click="openCreate()">
+            新增菜单
+          </NButton>
         </NSpace>
       </template>
 
       <NDataTable
-        :columns="columns"
+        :columns="visibleColumns"
         :data="tree"
         :loading="loading"
         :row-key="(row: SystemMenuApi.Menu) => row.id"

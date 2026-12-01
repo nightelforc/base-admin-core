@@ -54,8 +54,8 @@ func TestNoBaselineGrants(t *testing.T) {
 func TestBaselineMenus(t *testing.T) {
 	t.Parallel()
 
-	if len(baselineMenus) != 22 {
-		t.Fatalf("baselineMenus = %d, want 22 (2 catalogs + 6 menus + 14 buttons)", len(baselineMenus))
+	if len(baselineMenus) != 23 {
+		t.Fatalf("baselineMenus = %d, want 23 (2 catalogs + 6 menus + 15 buttons)", len(baselineMenus))
 	}
 	names := make(map[string]bool, len(baselineMenus))
 	for _, menu := range baselineMenus {
@@ -79,15 +79,15 @@ func TestBaselineMenus(t *testing.T) {
 			t.Errorf("menu %q: %v", menu.Name, err)
 		}
 	}
-	// 17 个不同的码：页面 6 个 list + 按钮 11 个动作。
+	// 18 个不同的码：5 个页面节点（4 个 list 码）+ 15 个按钮节点（14 个动作码）。
 	allCodes := make(map[string]bool)
 	for _, menu := range baselineMenus {
 		if menu.Permission != "" {
 			allCodes[menu.Permission] = true
 		}
 	}
-	if len(allCodes) != 17 {
-		t.Errorf("distinct permission codes = %d, want 17", len(allCodes))
+	if len(allCodes) != 18 {
+		t.Errorf("distinct permission codes = %d, want 18", len(allCodes))
 	}
 }
 

@@ -49,6 +49,7 @@ const (
 	PermRoleUpdate = "system:role:update"
 	PermRoleDelete = "system:role:delete"
 	PermRoleAssign = "system:role:assign"
+	PermRoleCopy   = "system:role:copy"
 
 	PermMenuList   = "system:menu:list"
 	PermMenuCreate = "system:menu:create"
@@ -69,6 +70,7 @@ const (
 	PermActionExport        = "export"
 	PermActionImport        = "import"
 	PermActionAssign        = "assign"
+	PermActionCopy          = "copy"
 	PermActionResetPassword = "reset-password"
 )
 
@@ -95,7 +97,8 @@ func PermissionAction(code string) string {
 func IsValidPermissionAction(action string) bool {
 	switch action {
 	case PermActionList, PermActionCreate, PermActionUpdate, PermActionDelete,
-		PermActionExport, PermActionImport, PermActionAssign, PermActionResetPassword:
+		PermActionExport, PermActionImport, PermActionAssign, PermActionCopy,
+		PermActionResetPassword:
 		return true
 	default:
 		return false

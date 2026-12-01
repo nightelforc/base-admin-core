@@ -68,6 +68,45 @@ func (h *Handler) CreateRole(c *gin.Context) {
 	response.Created(c, gin.H{"id": id})
 }
 
+// CopyRole 以现有角色为模板创建新角色，并原样复制它的菜单授权。
+func (h *Handler) CopyRole(c *gin.Context) {
+	id, err := idParam(c)
+	if err != nil {
+		response.Fail(c, err)
+		return
+	}
+
+	var request roleRequest
+	if err := response.BindJSON(c, &request); err != nil {
+		response.Fail(c, err)
+		return
+	}
+
+	caller, err := serviceActor(c)
+	if err != nil {
+		response.Fail(c, err)
+		return
+	}
+
+	status := int16(1)
+	if request.Status != nil {
+		status = *request.Status
+	}
+
+	newID, err := h.Roles.Copy(c.Request.Context(), caller, id, service.RoleInput{
+		Code:        request.Code,
+		Name:        request.Name,
+		Description: request.Description,
+		Sort:        request.Sort,
+		Status:      status,
+	})
+	if err != nil {
+		response.Fail(c, err)
+		return
+	}
+	response.Created(c, gin.H{"id": newID})
+}
+
 // UpdateRole 修改角色。
 func (h *Handler) UpdateRole(c *gin.Context) {
 	id, err := idParam(c)

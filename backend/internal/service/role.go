@@ -104,37 +104,100 @@ func (s *RoleService) Options(ctx context.Context) ([]RoleOption, error) {
 
 // Create 注册角色。
 func (s *RoleService) Create(ctx context.Context, in RoleInput) (int64, error) {
-	code := strings.TrimSpace(in.Code)
-	name := strings.TrimSpace(in.Name)
-	if !roleCodePattern.MatchString(code) {
-		return 0, apperr.ErrInvalidParams.WithMessage("角色标识需为 2-64 位小写字母、数字或下划线，且以字母开头")
-	}
-	if name == "" {
-		return 0, apperr.ErrInvalidParams.WithMessage("请填写角色名称")
-	}
-	if isReservedRoleCode(code) {
-		return 0, apperr.ErrInvalidParams.WithMessage("角色标识 %s 为系统保留值", code)
-	}
-
-	exists, err := s.roles.ExistsByCode(ctx, code, 0)
+	role, err := s.buildNewRole(ctx, in)
 	if err != nil {
 		return 0, err
-	}
-	if exists {
-		return 0, apperr.ErrRoleCodeTaken
-	}
-
-	role := &model.Role{
-		Code:        code,
-		Name:        name,
-		Description: strings.TrimSpace(in.Description),
-		Sort:        in.Sort,
-		Status:      normalizeStatus(in.Status),
 	}
 	if err := s.roles.Create(ctx, role); err != nil {
 		return 0, err
 	}
 	return role.ID, nil
+}
+
+// Copy 以现有角色为模板创建新角色，连同其菜单授权一起复制。
+//
+// 副本会继承源角色的全部权限码，因此必须做与 AssignMenus 相同的提权校验：
+// 否则一个能复制角色的运营可以复制自己够不到的高权限角色，再授给自己
+// （ADR §9.7）。super_admin 本身永久禁止复制。
+func (s *RoleService) Copy(ctx context.Context, actor Actor, sourceID int64, in RoleInput) (int64, error) {
+	source, err := s.roles.FindByID(ctx, sourceID)
+	if err != nil {
+		return 0, err
+	}
+	if source.IsSuperAdmin() {
+		return 0, apperr.ErrProtectedRole.WithMessage("超级管理员角色不可复制")
+	}
+
+	role, err := s.buildNewRole(ctx, in)
+	if err != nil {
+		return 0, err
+	}
+
+	all, err := s.menus.ListAll(ctx)
+	if err != nil {
+		return 0, err
+	}
+	sourceMenuIDs, err := s.roles.MenuIDsOfRole(ctx, sourceID)
+	if err != nil {
+		return 0, err
+	}
+
+	// 源角色可能残留已删除菜单的关联；只复制仍存在的节点并补齐祖先，
+	// 让副本的 role_menus 与 AssignMenus 写入的形状一致。
+	byID := make(map[int64]struct{}, len(all))
+	for _, menu := range all {
+		byID[menu.ID] = struct{}{}
+	}
+	existing := make([]int64, 0, len(sourceMenuIDs))
+	for _, id := range sourceMenuIDs {
+		if _, ok := byID[id]; ok {
+			existing = append(existing, id)
+		}
+	}
+	menuIDs, err := expandAncestors(all, existing)
+	if err != nil {
+		return 0, err
+	}
+
+	if missing := actor.MissingPermissions(permissionCodesOfMenus(all, menuIDs)); len(missing) > 0 {
+		return 0, apperr.ErrForbidden.WithMessage("不能复制包含自己没有的权限的角色：%s", strings.Join(missing, "、"))
+	}
+
+	if err := s.roles.CreateWithMenus(ctx, role, menuIDs); err != nil {
+		return 0, err
+	}
+	return role.ID, nil
+}
+
+// buildNewRole 校验新建与复制共用的入参，并组装待插入的角色。
+func (s *RoleService) buildNewRole(ctx context.Context, in RoleInput) (*model.Role, error) {
+	code := strings.TrimSpace(in.Code)
+	name := strings.TrimSpace(in.Name)
+	if !roleCodePattern.MatchString(code) {
+		return nil, apperr.ErrInvalidParams.WithMessage("角色标识需为 2-64 位小写字母、数字或下划线，且以字母开头")
+	}
+	if name == "" {
+		return nil, apperr.ErrInvalidParams.WithMessage("请填写角色名称")
+	}
+	if isReservedRoleCode(code) {
+		return nil, apperr.ErrInvalidParams.WithMessage("角色标识 %s 为系统保留值", code)
+	}
+
+	exists, err := s.roles.ExistsByCode(ctx, code, 0)
+	if err != nil {
+		return nil, err
+	}
+	if exists {
+		return nil, apperr.ErrRoleCodeTaken
+	}
+
+	return &model.Role{
+		Code:        code,
+		Name:        name,
+		Description: strings.TrimSpace(in.Description),
+		Sort:        in.Sort,
+		Status:      normalizeStatus(in.Status),
+	}, nil
 }
 
 // Update 修改角色。内置角色保持 code 不变且始终启用，
@@ -241,24 +304,28 @@ func (s *RoleService) AssignMenus(ctx context.Context, actor Actor, id int64, me
 	}
 
 	// 补祖先会扩大授予集合，提权校验必须基于补完之后的码。
-	codeByID := make(map[int64]string, len(granted))
+	if missing := actor.MissingPermissions(permissionCodesOfMenus(all, granted)); len(missing) > 0 {
+		return apperr.ErrForbidden.WithMessage("不能授出自己没有的权限：%s", strings.Join(missing, "、"))
+	}
+
+	return s.roles.ReplaceMenus(ctx, id, granted)
+}
+
+// permissionCodesOfMenus 取出给定菜单节点上的非空权限码。
+func permissionCodesOfMenus(all []*model.Menu, menuIDs []int64) []string {
+	codeByID := make(map[int64]string, len(all))
 	for _, menu := range all {
 		if menu.Permission != "" {
 			codeByID[menu.ID] = menu.Permission
 		}
 	}
-	grantedCodes := make([]string, 0, len(granted))
-	for _, menuID := range granted {
+	codes := make([]string, 0, len(menuIDs))
+	for _, menuID := range menuIDs {
 		if code, ok := codeByID[menuID]; ok {
-			grantedCodes = append(grantedCodes, code)
+			codes = append(codes, code)
 		}
 	}
-
-	if missing := actor.MissingPermissions(grantedCodes); len(missing) > 0 {
-		return apperr.ErrForbidden.WithMessage("不能授出自己没有的权限：%s", strings.Join(missing, "、"))
-	}
-
-	return s.roles.ReplaceMenus(ctx, id, granted)
+	return codes
 }
 
 // expandAncestors 把授予集合补成对祖先封闭的 ID 列表（升序、去重）。

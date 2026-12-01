@@ -89,6 +89,7 @@ system:log:export           // 系统域 / 日志 / 导出
 | `export` | 导出（数据外带） | 按钮 |
 | `import` | 导入 | 按钮 |
 | `assign` | 分配类操作（分配权限、分配角色） | 按钮 |
+| `copy` | 以现有记录为模板复制（角色复制） | 按钮 |
 | `reset-password` | 重置密码（敏感） | 按钮 |
 
 不设 `view`、`read`、`detail`：查看就是 `list`，详情页复用 `list`，否则同一件事会有三种写法。
@@ -244,6 +245,7 @@ System                catalog  /system
     SystemRoleUpdate  button                               system:role:update
     SystemRoleDelete  button                               system:role:delete
     SystemRoleAssign  button                               system:role:assign
+    SystemRoleCopy    button                               system:role:copy
   SystemMenu          menu     /system/menu                system:menu:list   component=/system/menu/index
     SystemMenuCreate  button                               system:menu:create
     SystemMenuUpdate  button                               system:menu:update
@@ -254,7 +256,7 @@ System                catalog  /system
     SystemOperationLogExport button                        system:log:export
 ```
 
-共 2 个目录、6 个页面、14 个按钮；17 个不同的权限码。
+共 2 个目录、6 个页面、15 个按钮；18 个不同的权限码。
 
 ### 7.3 初始授权
 
@@ -278,10 +280,10 @@ System                catalog  /system
 
 - **父子不联动**：勾页面不自动勾按钮，勾按钮不自动勾兄弟。`NTree` 不能开 `cascade`（当前 `frontend/apps/web/src/views/system/role/index.vue:446` 开了，这是"纯浏览角色"在界面上勾不出来的直接原因）；需要精确控制时再开 `check-strictly`，保存前统一补祖先。
 - **勾按钮自动补父节点**：只补祖先（用于路由可达），不补后代；保存时提交选中集合本身。后端 `PUT /roles/:id/menus` 也会补祖先，界面补一次只是为了让回显与提交保持一致，不能反过来依赖界面。
-- **批量操作**：每个页面节点旁提供"全选本页动作""清空本页动作"两个快捷操作，避免 14 个按钮逐个点。
+- **批量操作**：每个页面节点旁提供"全选本页动作""清空本页动作"两个快捷操作，避免 15 个按钮逐个点。
 - **显示权限码**：每个节点展示 `permission`，运营能对着后端文档核对。
 - **一次取数**：授权抽屉只调 `GET /roles/:id/menus`，同时拿到菜单树与已选项；不要再去借 `/menus/tree`，否则"分配权限"会隐含"菜单列表"权限。
-- **复制角色**：以现有角色为模板创建新角色，避免"每模块 × 每动作组合"手勾一遍。
+- **复制角色**：以现有角色为模板创建新角色，避免"每模块 × 每动作组合"手勾一遍。独立授权码 `system:role:copy`；`POST /roles/:id/copy` 在一个事务里创建角色并复制源角色的菜单授权，不需要 `system:role:create` 或 `system:role:assign`。复制同样受提权约束：调用者不持有的权限码不能通过复制间接获得，`super_admin` 禁止复制。
 - **超管不可见、不可分配**：`super_admin` 不出现在角色列表和用户角色下拉里，因此没有"给超管配权限"或"把超管授给别人"的入口；`GET /roles/:id/menus` 对超管只读返回全量、`PUT` 拒绝，作为接口层兜底。
 - **内置记录置灰**：`built_in` 菜单的结构字段只读、删除按钮禁用；内置角色不可删、`code` 不可改（当前内置角色只有不可见的 `super_admin`，规则保留为防御）。
 
@@ -354,6 +356,7 @@ v1 每个受保护请求 2 条 SQL（角色、权限码），`Principal` 在请�
 - 空库初始化：`roles` 只有 1 行内置的 `super_admin`，`role_menus` 为 0 行，`user_roles` 只有引导账号那 1 行；`GET /roles` 返回空列表。
 - 超管自建"只读"角色并授予某账号后：该账号能进全部页面、能看到列表；调用户新增/删除接口 403；导出按钮不可见。
 - 超管自建"可增可改不可删"角色：授 `list/create/update` 后，删除按钮不显示、`DELETE /users/:id` 403。
+- 授 `system:role:list` + `system:role:copy` 的角色：复制入口可见，`POST /roles/:id/copy` 成功且副本的菜单授权与源角色一致；副本不能携带调用者自己没有的权限码（403）。
 - 停用某个自定义角色后，其用户 `/auth/codes`、`/auth/menus` 立即变空（不重新登录）。
 - 软删菜单后，其码与路由一起消失；恢复后一起回来。
 - 连跑两次 `migrate` + `seed`：数据不重复，`seed_runs` 各一条，`role_menus` 仍为 0 行（种子不写授权）。

@@ -139,7 +139,7 @@ RBAC 基线见 [ADR 0001](adr/0001-rbac-permission-model.md)。
 基线见 [ADR 0001：RBAC 权限模型](adr/0001-rbac-permission-model.md)（RBAC0，无角色继承）。
 
 - 用户 → 角色 → 菜单，菜单树同时是路由表和权限点注册表；角色平级，一个用户可挂多个角色，权限取并集。
-- 页面节点带 `list` 码（进入/查询），页面下的 `button` 节点带动作码（`create/update/delete/export/import/assign/reset-password`）；动作是闭集，导出单独成码。
+- 页面节点带 `list` 码（进入/查询），页面下的 `button` 节点带动作码（`create/update/delete/export/import/assign/copy/reset-password`）；动作是闭集，导出单独成码。
 - 码是能力标识，允许挂在多个节点上（如两个日志页共用 `system:log:list`），因此不建唯一索引。
 - 生效口径：用户、角色、菜单三者都启用且未软删；**停用角色立即收回其全部授权**，不需要重新登录。
 - 登录后 `GET /auth/codes` 返回权限码集合；前端 `v-access:code` 控制按钮显隐。

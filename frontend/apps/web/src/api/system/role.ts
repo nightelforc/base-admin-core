@@ -58,6 +58,11 @@ export async function createRoleApi(data: SystemRoleApi.Params) {
   return requestClient.post<{ id: number }>('/roles', data);
 }
 
+/** 复制角色：以源角色的菜单授权为模板创建新角色。 */
+export async function copyRoleApi(id: number, data: SystemRoleApi.Params) {
+  return requestClient.post<{ id: number }>(`/roles/${id}/copy`, data);
+}
+
 export async function updateRoleApi(id: number, data: SystemRoleApi.Params) {
   return requestClient.put(`/roles/${id}`, data);
 }

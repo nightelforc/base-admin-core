@@ -404,7 +404,7 @@ func validatePermissionCode(permission string) error {
 	}
 	action := model.PermissionAction(permission)
 	if !model.IsValidPermissionAction(action) {
-		return apperr.ErrInvalidParams.WithMessage("权限动作 %s 不在允许范围内：list/create/update/delete/export/import/assign/reset-password", action)
+		return apperr.ErrInvalidParams.WithMessage("权限动作 %s 不在允许范围内：list/create/update/delete/export/import/assign/copy/reset-password", action)
 	}
 	return nil
 }

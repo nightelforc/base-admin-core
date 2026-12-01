@@ -13,7 +13,7 @@ type Role struct {
 	Name        string         `gorm:"column:name;size:64;not null" json:"name"`
 	Description string         `gorm:"column:description;size:255;not null;default:''" json:"description"`
 	Sort        int            `gorm:"column:sort;not null;default:0" json:"sort"`
-	Status      int16          `gorm:"column:status;not null;default:1" json:"status"`
+	Status      int16          `gorm:"column:status;not null" json:"status"`
 	BuiltIn     bool           `gorm:"column:built_in;not null;default:false" json:"builtIn"`
 	CreatedAt   time.Time      `gorm:"column:created_at;not null" json:"createdAt"`
 	UpdatedAt   time.Time      `gorm:"column:updated_at;not null" json:"updatedAt"`

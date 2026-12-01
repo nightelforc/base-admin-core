@@ -92,6 +92,10 @@ var baselineMenus = []menuSeed{
 		Permission: model.PermRoleAssign, Sort: 4,
 	},
 	{
+		Name: "SystemRoleCopy", Parent: "SystemRole", Type: model.MenuTypeButton, Title: "复制角色",
+		Permission: model.PermRoleCopy, Sort: 5,
+	},
+	{
 		Name: "SystemMenu", Parent: "System", Type: model.MenuTypeMenu, Title: "菜单管理",
 		Path: "/system/menu", Component: "/system/menu/index",
 		Icon: "lucide:menu", Permission: model.PermMenuList, Sort: 3,

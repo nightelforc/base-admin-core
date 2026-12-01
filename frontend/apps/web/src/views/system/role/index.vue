@@ -11,6 +11,7 @@ import type { SystemRoleApi } from '#/api/system/role';
 
 import { computed, h, onMounted, reactive, ref } from 'vue';
 
+import { useAccess } from '@vben/access';
 import { Page } from '@vben/common-ui';
 
 import {
@@ -34,6 +35,7 @@ import {
 
 import {
   assignRoleMenusApi,
+  copyRoleApi,
   createRoleApi,
   deleteRoleApi,
   getRoleListApi,
@@ -42,6 +44,21 @@ import {
 } from '#/api/system/role';
 
 const message = useMessage();
+const { hasAccessByCodes } = useAccess();
+
+// 按钮显隐只是体验，接口仍由后端按权限码拦截；这里只负责别把无权入口摆给用户。
+const canCreateRole = computed(() => hasAccessByCodes(['system:role:create']));
+const canUpdateRole = computed(() => hasAccessByCodes(['system:role:update']));
+const canDeleteRole = computed(() => hasAccessByCodes(['system:role:delete']));
+const canAssignRole = computed(() => hasAccessByCodes(['system:role:assign']));
+const canCopyRole = computed(() => hasAccessByCodes(['system:role:copy']));
+const canOperateRole = computed(
+  () =>
+    canUpdateRole.value ||
+    canAssignRole.value ||
+    canCopyRole.value ||
+    canDeleteRole.value,
+);
 
 const loading = ref(false);
 const rows = ref<SystemRoleApi.Role[]>([]);
@@ -102,7 +119,7 @@ const formVisible = ref(false);
 const submitting = ref(false);
 const isEdit = ref(false);
 const editingBuiltIn = ref(false);
-// 复制角色：先按普通新建建出角色，再用这里的 id 把源角色的授权复制过去。
+// 复制角色：提交时改用独立接口，由后端在事务里建角色并复制菜单授权。
 const copySourceId = ref<null | number>(null);
 const formState = reactive<RoleFormState>({
   code: '',
@@ -147,6 +164,7 @@ function openCopy(row: SystemRoleApi.Role) {
   formState.name = `${row.name} 副本`;
   formState.description = `复制自 ${row.code}`;
   formState.sort = row.sort;
+  formState.status = row.status;
 }
 
 function openEdit(row: SystemRoleApi.Role) {
@@ -180,17 +198,12 @@ async function handleSubmit() {
     if (isEdit.value && formState.id) {
       await updateRoleApi(formState.id, payload);
       message.success('角色已更新');
+    } else if (copySourceId.value) {
+      await copyRoleApi(copySourceId.value, payload);
+      message.success('角色已复制');
     } else {
-      const created = await createRoleApi(payload);
-      if (copySourceId.value) {
-        // 复制时直接取源角色的授权树与已选项，后端会自动补齐祖先。
-        const { checkedKeys, menus } = await getRoleMenusApi(
-          copySourceId.value,
-        );
-        menuTree.value = menus;
-        await assignRoleMenusApi(created.id, withAncestors(checkedKeys));
-      }
-      message.success(copySourceId.value ? '角色已复制' : '角色创建成功');
+      await createRoleApi(payload);
+      message.success('角色创建成功');
     }
     formVisible.value = false;
     await loadData();
@@ -332,99 +345,110 @@ async function handleAssignMenus() {
 
 /* -------------------------------- 表格列 -------------------------------- */
 
-const columns: DataTableColumns<SystemRoleApi.Role> = [
-  { key: 'id', title: 'ID', width: 70 },
-  {
-    key: 'code',
-    title: '角色标识',
-    minWidth: 180,
-    render: (row) =>
-      row.builtIn
-        ? h(
-            NSpace,
-            { align: 'center', size: 4 },
-            {
-              default: () => [
-                h('span', row.code),
+const columns = computed<DataTableColumns<SystemRoleApi.Role>>(() => {
+  const result: DataTableColumns<SystemRoleApi.Role> = [
+    { key: 'id', title: 'ID', width: 70 },
+    {
+      key: 'code',
+      title: '角色标识',
+      minWidth: 180,
+      render: (row) =>
+        row.builtIn
+          ? h(
+              NSpace,
+              { align: 'center', size: 4 },
+              {
+                default: () => [
+                  h('span', row.code),
+                  h(
+                    NTag,
+                    { size: 'small', type: 'info' },
+                    { default: () => '内置' },
+                  ),
+                ],
+              },
+            )
+          : row.code,
+    },
+    { key: 'name', title: '角色名称', minWidth: 140 },
+    { key: 'description', title: '描述', minWidth: 180 },
+    { key: 'sort', title: '排序', width: 80 },
+    {
+      key: 'userCount',
+      title: '用户数',
+      width: 90,
+    },
+    {
+      key: 'status',
+      title: '状态',
+      width: 90,
+      render: (row) =>
+        h(
+          NTag,
+          { size: 'small', type: row.status === 1 ? 'success' : 'error' },
+          { default: () => (row.status === 1 ? '启用' : '禁用') },
+        ),
+    },
+  ];
+
+  if (canOperateRole.value) {
+    result.push({
+      key: 'actions',
+      title: '操作',
+      width: 300,
+      render: (row) =>
+        h(
+          NSpace,
+          { size: 4 },
+          {
+            default: () => [
+              canUpdateRole.value &&
                 h(
-                  NTag,
-                  { size: 'small', type: 'info' },
-                  { default: () => '内置' },
+                  NButton,
+                  {
+                    size: 'small',
+                    text: true,
+                    type: 'primary',
+                    onClick: () => openEdit(row),
+                  },
+                  { default: () => '编辑' },
                 ),
-              ],
-            },
-          )
-        : row.code,
-  },
-  { key: 'name', title: '角色名称', minWidth: 140 },
-  { key: 'description', title: '描述', minWidth: 180 },
-  { key: 'sort', title: '排序', width: 80 },
-  {
-    key: 'userCount',
-    title: '用户数',
-    width: 90,
-  },
-  {
-    key: 'status',
-    title: '状态',
-    width: 90,
-    render: (row) =>
-      h(
-        NTag,
-        { size: 'small', type: row.status === 1 ? 'success' : 'error' },
-        { default: () => (row.status === 1 ? '启用' : '禁用') },
-      ),
-  },
-  {
-    key: 'actions',
-    title: '操作',
-    width: 300,
-    render: (row) =>
-      h(
-        NSpace,
-        { size: 4 },
-        {
-          default: () => [
-            h(
-              NButton,
-              {
-                size: 'small',
-                text: true,
-                type: 'primary',
-                onClick: () => openEdit(row),
-              },
-              { default: () => '编辑' },
-            ),
-            h(
-              NButton,
-              {
-                size: 'small',
-                text: true,
-                onClick: () => openAssignMenus(row),
-              },
-              { default: () => '分配权限' },
-            ),
-            h(
-              NButton,
-              { size: 'small', text: true, onClick: () => openCopy(row) },
-              { default: () => '复制' },
-            ),
-            h(
-              NButton,
-              {
-                disabled: row.builtIn,
-                size: 'small',
-                text: true,
-                type: 'error',
-                onClick: () => handleDelete(row),
-              },
-              { default: () => '删除' },
-            ),
-          ],
-        },
-      ),
-  },
-];
+              canAssignRole.value &&
+                h(
+                  NButton,
+                  {
+                    size: 'small',
+                    text: true,
+                    onClick: () => openAssignMenus(row),
+                  },
+                  { default: () => '分配权限' },
+                ),
+              canCopyRole.value &&
+                h(
+                  NButton,
+                  { size: 'small', text: true, onClick: () => openCopy(row) },
+                  { default: () => '复制' },
+                ),
+              canDeleteRole.value &&
+                h(
+                  NButton,
+                  {
+                    disabled: row.builtIn,
+                    size: 'small',
+                    text: true,
+                    type: 'error',
+                    onClick: () => handleDelete(row),
+                  },
+                  { default: () => '删除' },
+                ),
+            ],
+          },
+        ),
+    });
+  }
+
+  return result;
+});
 
 const pagination = computed(() => ({
   itemCount: total.value,
@@ -470,7 +494,9 @@ onMounted(loadData);
         </NSpace>
       </template>
       <template #header-extra>
-        <NButton type="primary" @click="openCreate">新增角色</NButton>
+        <NButton v-if="canCreateRole" type="primary" @click="openCreate">
+          新增角色
+        </NButton>
       </template>
 
       <NDataTable
@@ -486,7 +512,7 @@ onMounted(loadData);
 
     <NModal
       v-model:show="formVisible"
-      :title="isEdit ? '编辑角色' : '新增角色'"
+      :title="isEdit ? '编辑角色' : copySourceId ? '复制角色' : '新增角色'"
       preset="card"
       style="width: 520px"
     >

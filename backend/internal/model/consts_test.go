@@ -42,6 +42,7 @@ func TestPermissionAction(t *testing.T) {
 		"system:user:reset-password": PermActionResetPassword,
 		"system:log:export":          PermActionExport,
 		"system:role:assign":         PermActionAssign,
+		"system:role:copy":           PermActionCopy,
 	}
 	for code, want := range cases {
 		if got := PermissionAction(code); got != want {
@@ -51,7 +52,8 @@ func TestPermissionAction(t *testing.T) {
 
 	for _, action := range []string{
 		PermActionList, PermActionCreate, PermActionUpdate, PermActionDelete,
-		PermActionExport, PermActionImport, PermActionAssign, PermActionResetPassword,
+		PermActionExport, PermActionImport, PermActionAssign, PermActionCopy,
+		PermActionResetPassword,
 	} {
 		if !IsValidPermissionAction(action) {
 			t.Errorf("IsValidPermissionAction(%q) = false, want true", action)

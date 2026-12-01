@@ -93,7 +93,7 @@
 ["system:user:list", "system:user:create", "system:role:list"]
 ```
 
-码格式为 `{域}:{资源}:{动作}`，动作是闭集（`list/create/update/delete/export/import/assign/reset-password`），见 [ADR 0001](adr/0001-rbac-permission-model.md)。`super_admin` 返回全量码；码允许在多个菜单节点上重复（如两个日志页共用 `system:log:list`），返回值为去重集合。
+码格式为 `{域}:{资源}:{动作}`，动作是闭集（`list/create/update/delete/export/import/assign/copy/reset-password`），见 [ADR 0001](adr/0001-rbac-permission-model.md)。`super_admin` 返回全量码；码允许在多个菜单节点上重复（如两个日志页共用 `system:log:list`），返回值为去重集合。
 
 ### GET /auth/menus
 
@@ -192,6 +192,7 @@
 | GET | `/roles?keyword=&status=&page=1&pageSize=20` | `system:role:list` | 分页列表，**不含 `super_admin`** |
 | GET | `/roles/options` | `system:user:list` | 下拉选项 `[{id,code,name}]`，**不含 `super_admin`** |
 | POST | `/roles` | `system:role:create` | 创建（`code` 不可用保留值 `super_admin`） |
+| POST | `/roles/:id/copy` | `system:role:copy` | 以源角色为模板创建新角色，事务内复制其菜单授权；不能复制 `super_admin`，且不能复制出调用者自己没有的权限码 |
 | PUT | `/roles/:id` | `system:role:update` | 更新（内置角色不可改 code/status；保留 code 不能占用） |
 | DELETE | `/roles/:id` | `system:role:delete` | 删除（内置角色或仍有用户时拒绝） |
 | GET | `/roles/:id/menus` | `system:role:assign` | `{"menus": 全量菜单树（含 button）, "checkedKeys": [1,2,3]}`；`super_admin` 的 `checkedKeys` 返回全量（只读） |
@@ -240,7 +241,7 @@
 
 - `catalog`：目录，必须有以 `/` 开头的 `path`，忽略 `component`，`permission` 强制为空；
 - `menu`：页面，`path` 与 `component` 都必须以 `/` 开头，`component` 为 `views` 下的相对路径（不带 `.vue`）；`permission` 可空（仅需登录的页面），非空必须以 `:list` 结尾；
-- `button`：按钮，`parentId > 0`，`permission` 必须是动作码（`create/update/delete/export/import/assign/reset-password` 之一），不能是 `list`；
+- `button`：按钮，`parentId > 0`，`permission` 必须是动作码（`create/update/delete/export/import/assign/copy/reset-password` 之一），不能是 `list`；
 - `embedded` / `link`：外链，`link` 必须是 `http(s)://` 地址，`permission` 强制为空。
 
 权限码格式 `{域}:{资源}:{动作}`，完整规则见 [ADR 0001](adr/0001-rbac-permission-model.md)。`builtIn` 记录的 `type/name/parentId/path/component/permission` 只读。

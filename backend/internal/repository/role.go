@@ -78,6 +78,31 @@ func (r *RoleRepository) Create(ctx context.Context, role *model.Role) error {
 	return nil
 }
 
+// CreateWithMenus 在一个事务里插入角色并写入它的菜单授权。
+// 复制角色用它，避免出现"角色已建、授权没写进去"的半成品。
+func (r *RoleRepository) CreateWithMenus(ctx context.Context, role *model.Role, menuIDs []int64) error {
+	return r.Transaction(ctx, func(tx Base) error {
+		if err := tx.DB(ctx).Create(role).Error; err != nil {
+			if isUniqueViolation(err) {
+				return apperr.ErrRoleCodeTaken
+			}
+			return apperr.ErrInternal.Wrap(err)
+		}
+		if len(menuIDs) == 0 {
+			return nil
+		}
+		now := time.Now().UTC()
+		links := make([]model.RoleMenu, 0, len(menuIDs))
+		for _, menuID := range menuIDs {
+			links = append(links, model.RoleMenu{RoleID: role.ID, MenuID: menuID, CreatedAt: now})
+		}
+		if err := tx.DB(ctx).Create(&links).Error; err != nil {
+			return apperr.ErrInternal.Wrap(err)
+		}
+		return nil
+	})
+}
+
 // UpdateFields 写入单个角色的指定列。
 func (r *RoleRepository) UpdateFields(ctx context.Context, id int64, fields map[string]any) error {
 	if len(fields) == 0 {

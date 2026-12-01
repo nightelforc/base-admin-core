@@ -17,6 +17,7 @@ func registerRoles(secured *gin.RouterGroup, deps Dependencies) {
 		roles.GET("", middleware.RequirePermission(model.PermRoleList), deps.Handler.ListRoles)
 		roles.GET("/options", middleware.RequirePermission(model.PermUserList), deps.Handler.RoleOptions)
 		roles.POST("", middleware.RequirePermission(model.PermRoleCreate), deps.Handler.CreateRole)
+		roles.POST("/:id/copy", middleware.RequirePermission(model.PermRoleCopy), deps.Handler.CopyRole)
 		roles.PUT("/:id", middleware.RequirePermission(model.PermRoleUpdate), deps.Handler.UpdateRole)
 		roles.DELETE("/:id", middleware.RequirePermission(model.PermRoleDelete), deps.Handler.DeleteRole)
 		roles.GET("/:id/menus", middleware.RequirePermission(model.PermRoleAssign), deps.Handler.RoleMenus)
