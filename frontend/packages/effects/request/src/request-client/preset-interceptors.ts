@@ -52,7 +52,12 @@ export const authenticateResponseInterceptor = ({
   formatToken,
 }: {
   client: RequestClient;
-  doReAuthenticate: () => Promise<void>;
+  /**
+   * 重新认证（通常是清理登录态并回登录页）。
+   * 入参是导致本次重新认证的错误，调用方可据此区分
+   * “凭据确实失效”与“服务暂时不可用”。
+   */
+  doReAuthenticate: (error?: unknown) => Promise<void>;
   doRefreshToken: () => Promise<string>;
   enableRefreshToken: boolean;
   formatToken: (token: string) => null | string;
@@ -67,15 +72,19 @@ export const authenticateResponseInterceptor = ({
       // 判断是否启用了 refreshToken 功能
       // 如果没有启用或者已经是重试请求了，直接跳转到重新登录
       if (!enableRefreshToken || config.__isRetryRequest) {
-        await doReAuthenticate();
+        await doReAuthenticate(error);
         throw error;
       }
       // 如果正在刷新 token，则将请求加入队列，等待刷新完成
       if (client.isRefreshing) {
-        return new Promise((resolve) => {
-          client.refreshTokenQueue.push((newToken: string) => {
-            config.headers.Authorization = formatToken(newToken);
-            resolve(client.request(config.url, { ...config }));
+        return new Promise((resolve, reject) => {
+          client.refreshTokenQueue.push({
+            // 刷新失败时必须让排队者失败，不能让它一直挂着
+            onError: reject,
+            onSuccess: (newToken: string) => {
+              config.headers.Authorization = formatToken(newToken);
+              resolve(client.request(config.url, { ...config }));
+            },
           });
         });
       }
@@ -85,26 +94,42 @@ export const authenticateResponseInterceptor = ({
       // 标记当前请求为重试请求，避免无限循环
       config.__isRetryRequest = true;
 
+      let newToken: string;
       try {
-        const newToken = await doRefreshToken();
-
-        // 处理队列中的请求
-        client.refreshTokenQueue.forEach((callback) => callback(newToken));
-        // 清空队列
-        client.refreshTokenQueue = [];
-
-        return client.request(error.config.url, { ...error.config });
+        newToken = await doRefreshToken();
       } catch (refreshError) {
-        // 如果刷新 token 失败，处理错误（如强制登出或跳转登录页面）
-        client.refreshTokenQueue.forEach((callback) => callback(''));
+        // 刷新失败：先复位状态机、结算队列，最后才决定要不要清理登录态。
+        //
+        // 顺序很关键：重新认证流程里如果还有 HTTP 请求，而 isRefreshing 仍为
+        // true，那个请求再遇到 401 就会排进一个没有人 flush 的队列，形成永久
+        // 等待。刷新接口自身返回 401 时，请求永久挂起就是这么来的。
+        const queue = client.refreshTokenQueue;
         client.refreshTokenQueue = [];
+        client.isRefreshing = false;
+        queue.forEach((item) => item.onError(refreshError));
+
         console.error('Refresh token failed, please login again.');
-        await doReAuthenticate();
+        try {
+          await doReAuthenticate(refreshError);
+        } catch (reAuthError) {
+          // 清理登录态失败不应掩盖刷新失败这个原始错误
+          console.error('Re-authenticate failed', reAuthError);
+        }
 
         throw refreshError;
-      } finally {
-        client.isRefreshing = false;
       }
+
+      // 先复位再结算队列：被重试的请求如果立刻又收到 401，
+      // 应该能发起新一轮刷新，而不是再排进这个刚刚清空的队列。
+      const queue = client.refreshTokenQueue;
+      client.refreshTokenQueue = [];
+      client.isRefreshing = false;
+      // 重试前换上新令牌：调用方可能没有注册请求拦截器，
+      // 不能依赖它从 store 里重新取一次 Authorization。
+      config.headers.Authorization = formatToken(newToken);
+      queue.forEach((item) => item.onSuccess(newToken));
+
+      return client.request(error.config.url, { ...error.config });
     },
   };
 };

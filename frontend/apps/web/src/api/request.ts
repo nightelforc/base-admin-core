@@ -107,20 +107,38 @@ function createRequestClient(baseURL: string, options?: RequestClientOptions) {
 
   /**
    * 重新认证逻辑
+   *
+   * 只做本地清理，不再请求 /auth/logout：此刻凭据已经失效，那次请求只会
+   * 再产生一个 401。请求库调用本函数前已经复位 isRefreshing，但“不再发
+   * 意料之外的 HTTP 请求”能让这段逻辑彻底不依赖那个时序。
    */
-  async function doReAuthenticate() {
+  async function doReAuthenticate(error?: unknown) {
+    const status =
+      (error as { response?: { status?: number } })?.response?.status ??
+      (error as { status?: number })?.status;
+
+    // 只有服务端明确表示“这枚凭据不再有效”时才清理登录态。
+    // 5xx、断网、超时说明结果未知，保留 refreshToken 等下一次请求重试，
+    // 否则一次 Redis 抖动就会把所有在线用户踢下线。
+    if (status !== 401 && status !== 403) {
+      return;
+    }
+
     console.warn('Access token or refresh token is invalid or expired. ');
     const accessStore = useAccessStore();
     const authStore = useAuthStore();
     accessStore.setAccessToken(null);
+    accessStore.setRefreshToken(null);
+
     if (
       preferences.app.loginExpiredMode === 'modal' &&
       accessStore.isAccessChecked
     ) {
       accessStore.setLoginExpired(true);
-    } else {
-      await authStore.logout();
+      return;
     }
+
+    await authStore.logoutLocal();
   }
 
   /**
@@ -133,7 +151,11 @@ function createRequestClient(baseURL: string, options?: RequestClientOptions) {
     const accessStore = useAccessStore();
     const staleRefreshToken = accessStore.refreshToken;
     if (!staleRefreshToken) {
-      throw new Error('刷新令牌不存在');
+      // 没有可用的刷新令牌等价于凭据失效，带上 status 让上游直接清理登录态，
+      // 而不是被当成“服务暂时不可用”保留下来反复重试。
+      const error = new Error('刷新令牌不存在') as Error & { status?: number };
+      error.status = 401;
+      throw error;
     }
 
     const refresh = async () => {
@@ -214,4 +236,45 @@ export const requestClient = createRequestClient(apiURL, {
   responseReturn: 'data',
 });
 
-export const baseRequestClient = new RequestClient({ baseURL: apiURL });
+/**
+ * 认证专用客户端：只用于 /auth/refresh 与 /auth/logout。
+ *
+ * 不挂 authenticateResponseInterceptor。否则刷新接口自身返回 401 时，
+ * 会被当成普通业务 401 排进“等待刷新完成”的队列，而队列的结算者正是
+ * 这次刷新请求，两边互等，请求永久挂起。
+ *
+ * 仍然挂 defaultResponseInterceptor 解包 {code,data}；额外把 HTTP 状态码
+ * 带进错误对象，因为 RequestClient.request() 默认只抛 response.data，
+ * 调用方拿不到 status，无法区分“凭据失效”和“服务暂时不可用”。
+ */
+export const authRequestClient = new RequestClient({
+  baseURL: apiURL,
+  responseReturn: 'data',
+});
+
+authRequestClient.addResponseInterceptor(
+  defaultResponseInterceptor({
+    codeField: 'code',
+    dataField: 'data',
+    successCode: 0,
+  }),
+);
+
+authRequestClient.addResponseInterceptor({
+  rejected: (error) => {
+    const status: number | undefined = error?.response?.status;
+    const body = error?.response?.data;
+    const normalized = new Error(
+      (typeof body === 'string'
+        ? body
+        : body?.message ?? body?.error ?? error?.message) ?? '认证请求失败',
+    );
+    // 注意不要带 response 字段：RequestClient.request() 会把
+    // error.response.data 当作最终错误抛出，status 会因此丢失。
+    throw Object.assign(normalized, {
+      code: body?.code,
+      data: body,
+      status,
+    });
+  },
+});

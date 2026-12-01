@@ -67,6 +67,17 @@ interface ResponseInterceptorConfig<T = any> {
 
 type MakeErrorMessageFn = (message: string, error: any) => void;
 
+/**
+ * 刷新令牌期间挂起的请求。
+ *
+ * 刷新结束后必须给出明确结果：成功则带新令牌重试，失败则原样拒绝。
+ * 不能用空令牌继续重试——那既埋没了真实错误，也会给服务端制造无效请求。
+ */
+interface RefreshTokenQueueItem {
+  onError: (error: unknown) => void;
+  onSuccess: (token: string) => void;
+}
+
 interface HttpResponse<T = any> {
   /**
    * 0 表示成功 其他表示失败
@@ -80,6 +91,7 @@ interface HttpResponse<T = any> {
 export type {
   HttpResponse,
   MakeErrorMessageFn,
+  RefreshTokenQueueItem,
   RequestClientConfig,
   RequestClientOptions,
   RequestContentType,

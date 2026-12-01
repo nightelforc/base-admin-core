@@ -1,6 +1,10 @@
 import type { AxiosInstance, AxiosResponse } from 'axios';
 
-import type { RequestClientConfig, RequestClientOptions } from './types';
+import type {
+  RefreshTokenQueueItem,
+  RequestClientConfig,
+  RequestClientOptions,
+} from './types';
 
 import { bindMethods, isString, merge } from '@vben/utils';
 
@@ -47,7 +51,7 @@ class RequestClient {
   public isRefreshing = false;
   public postSSE: SSE['postSSE'];
   // 刷新token队列
-  public refreshTokenQueue: ((token: string) => void)[] = [];
+  public refreshTokenQueue: RefreshTokenQueueItem[] = [];
   public requestSSE: SSE['requestSSE'];
   public upload: FileUploader['upload'];
 

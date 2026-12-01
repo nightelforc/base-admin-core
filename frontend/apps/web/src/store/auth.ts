@@ -103,9 +103,10 @@ export const useAuthStore = defineStore('auth', () => {
    */
   async function logout(redirect: boolean = true) {
     try {
-      await logoutApi();
+      // 显式传入当前令牌：登出接口不依赖全局登录态是否已被清理
+      await logoutApi(accessStore.accessToken);
     } catch {
-      // 不做任何处理
+      // 会话可能已经失效，后端返回 401 属于预期，忽略即可
     }
     await logoutLocal(redirect);
   }

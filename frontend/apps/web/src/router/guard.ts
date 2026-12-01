@@ -81,7 +81,10 @@ function setupAccessGuard(router: Router) {
           try {
             await authStore.fetchUserInfo();
           } catch {
+            // 同时清掉 refreshToken：否则刷新页面后又会拿已经失效的刷新令牌
+            // 再进一次刷新流程，把失败循环拖长。
             accessStore.setAccessToken(null);
+            accessStore.setRefreshToken(null);
             return loginRedirect(to);
           }
         }

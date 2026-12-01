@@ -1,4 +1,4 @@
-import { requestClient } from '#/api/request';
+import { authRequestClient, requestClient } from '#/api/request';
 
 export namespace AuthApi {
   /** 登录接口参数 */
@@ -40,22 +40,31 @@ export async function loginApi(data: AuthApi.LoginParams) {
 /**
  * 刷新令牌。
  *
- * 这里不使用 baseRequestClient：刷新失败时同样需要走统一的错误处理，
- * 并且刷新接口把 refreshToken 放在请求体里，而不是依赖 Cookie。
+ * 走不挂认证拦截器的客户端：刷新接口自身返回 401 时，如果再次进入
+ * “401 → 排队等刷新”的状态机，就会排在自己发起的刷新后面，形成死锁。
+ * 仍然经过 defaultResponseInterceptor，调用方拿到的依旧是解包后的 data。
  */
 export async function refreshTokenApi(refreshToken: string) {
-  return requestClient.post<AuthApi.RefreshResult>(
-    '/auth/refresh',
-    { refreshToken },
-    { responseReturn: 'data' },
-  );
+  return authRequestClient.post<AuthApi.RefreshResult>('/auth/refresh', {
+    refreshToken,
+  });
 }
 
 /**
- * 退出登录
+ * 退出登录。
+ *
+ * 同样绕开认证拦截器：会话已经失效时登出接口必然返回 401，
+ * 此时再触发一次刷新没有意义，只会在登出流程里制造新的挂起。
+ * 令牌由调用方显式传入，不依赖全局登录态是否已被清理。
  */
-export async function logoutApi() {
-  return requestClient.post('/auth/logout');
+export async function logoutApi(accessToken?: null | string) {
+  return authRequestClient.post(
+    '/auth/logout',
+    undefined,
+    accessToken
+      ? { headers: { Authorization: `Bearer ${accessToken}` } }
+      : undefined,
+  );
 }
 
 /**
