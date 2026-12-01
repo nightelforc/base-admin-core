@@ -12,6 +12,7 @@ import { notification } from '#/adapter/naive';
 import { getAccessCodesApi, getUserInfoApi, loginApi, logoutApi } from '#/api';
 import { $t } from '#/locales';
 import { NO_MENU_PATH } from '#/router/routes';
+import { getSessionBus } from '#/store/session-bus';
 
 export const useAuthStore = defineStore('auth', () => {
   const accessStore = useAccessStore();
@@ -40,6 +41,9 @@ export const useAuthStore = defineStore('auth', () => {
         accessStore.setAccessToken(accessToken);
         // 同时保存 refreshToken，用于访问令牌过期后的静默续期
         accessStore.setRefreshToken(refreshToken ?? null);
+        // 开启新的登录代次：其他标签页据此判断“共享存储换了主人”，
+        // 整页重载成新账号，而不是继续用旧账号的身份发请求
+        getSessionBus().publishLogin();
 
         // 获取用户信息并存储到 accessStore 中
         const [fetchUserInfoResult, accessCodes] = await Promise.all([
@@ -83,6 +87,9 @@ export const useAuthStore = defineStore('auth', () => {
    * @param redirect 是否在登录页 query 中携带当前地址
    */
   async function logoutLocal(redirect: boolean = true) {
+    // 先广播再清状态：同一个会话的其他标签页已经没有继续存在的理由，
+    // 让它们一起回到登录页，而不是各刷各的、各自撞一次 401。
+    getSessionBus().publishLogout();
     resetAllStores();
     accessStore.setLoginExpired(false);
 

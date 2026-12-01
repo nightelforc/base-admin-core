@@ -15,89 +15,11 @@ import { useAccessStore } from '@vben/stores';
 
 import { message } from '#/adapter/naive';
 import { useAuthStore } from '#/store';
+import { getSessionBus } from '#/store/session-bus';
 
 import { refreshTokenApi } from './core';
 
 const { apiURL } = useAppConfig(import.meta.env, import.meta.env.PROD);
-
-type SharedSession = { accessToken: string; refreshToken: string };
-
-type ChannelMessage =
-  | { session: SharedSession; type: 'session' }
-  | { type: 'who' };
-
-/**
- * 跨标签页的令牌交接。
- *
- * 同一浏览器里的多个标签页共享登录态，但各自持有内存中的 Pinia 副本。一个标签页
- * 刷新后，其余标签页必须换用新令牌；否则它们会拿已经失效的旧刷新令牌再刷一次，
- * 服务端会按重放处理并吊销会话。
- */
-const refreshChannel: BroadcastChannel | null =
-  typeof BroadcastChannel === 'undefined'
-    ? null
-    : new BroadcastChannel('base-admin:token-refresh');
-
-function currentSharedSession(): null | SharedSession {
-  try {
-    const accessStore = useAccessStore();
-    if (!accessStore.refreshToken) {
-      return null;
-    }
-    return {
-      accessToken: accessStore.accessToken ?? '',
-      refreshToken: accessStore.refreshToken,
-    };
-  } catch {
-    // Pinia 尚未初始化（例如模块加载阶段）时无可分享的会话。
-    return null;
-  }
-}
-
-function adoptSession(session: SharedSession) {
-  const accessStore = useAccessStore();
-  accessStore.setAccessToken(session.accessToken);
-  accessStore.setRefreshToken(session.refreshToken);
-}
-
-refreshChannel?.addEventListener(
-  'message',
-  (event: MessageEvent<ChannelMessage>) => {
-    const data = event.data;
-    if (data?.type === 'who') {
-      const session = currentSharedSession();
-      if (session) {
-        refreshChannel?.postMessage({ session, type: 'session' });
-      }
-      return;
-    }
-    if (data?.type === 'session' && data.session?.refreshToken) {
-      adoptSession(data.session);
-    }
-  },
-);
-
-/** 询问其他标签页是否持有更新的令牌；没有响应就认为本页应自行刷新。 */
-function askPeerSession(): Promise<null | SharedSession> {
-  if (!refreshChannel) {
-    return Promise.resolve(null);
-  }
-  return new Promise((resolve) => {
-    const finish = (session: null | SharedSession) => {
-      clearTimeout(timer);
-      refreshChannel?.removeEventListener('message', onMessage);
-      resolve(session);
-    };
-    function onMessage(event: MessageEvent<ChannelMessage>) {
-      if (event.data?.type === 'session' && event.data.session?.refreshToken) {
-        finish(event.data.session);
-      }
-    }
-    const timer = setTimeout(() => finish(null), 100);
-    refreshChannel?.addEventListener('message', onMessage);
-    refreshChannel?.postMessage({ type: 'who' });
-  });
-}
 
 function createRequestClient(baseURL: string, options?: RequestClientOptions) {
   const client = new RequestClient({
@@ -127,6 +49,9 @@ function createRequestClient(baseURL: string, options?: RequestClientOptions) {
     console.warn('Access token or refresh token is invalid or expired. ');
     const accessStore = useAccessStore();
     const authStore = useAuthStore();
+    // 先广播再清令牌：这一条是“同一个会话失效”，其他标签页共享同一枚
+    // 刷新令牌，没有理由让它们各自再撞一次 401。
+    getSessionBus().publishLogout();
     accessStore.setAccessToken(null);
     accessStore.setRefreshToken(null);
 
@@ -158,18 +83,30 @@ function createRequestClient(baseURL: string, options?: RequestClientOptions) {
       throw error;
     }
 
+    const bus = getSessionBus();
+
     const refresh = async () => {
-      const peer = await askPeerSession();
+      // 拿到锁之后再读一次：等待期间可能有标签页已经换过令牌（本地存储
+      // 与 Pinia 共享），继续用旧票去刷会被服务端按重放处理。
+      if (
+        accessStore.accessToken &&
+        accessStore.refreshToken &&
+        accessStore.refreshToken !== staleRefreshToken
+      ) {
+        return accessStore.accessToken;
+      }
+
+      const peer = await bus.askPeer();
       if (peer && peer.refreshToken !== staleRefreshToken) {
-        adoptSession(peer);
+        bus.adopt(peer);
         return peer.accessToken;
       }
 
       const { accessToken, refreshToken } =
         await refreshTokenApi(staleRefreshToken);
-      const session: SharedSession = { accessToken, refreshToken };
-      adoptSession(session);
-      refreshChannel?.postMessage({ session, type: 'session' });
+      accessStore.setAccessToken(accessToken);
+      accessStore.setRefreshToken(refreshToken);
+      bus.publishRotation();
       return accessToken;
     };
 
