@@ -42,6 +42,7 @@ import {
   getRoleMenusApi,
   updateRoleApi,
 } from '#/api/system/role';
+import { createLatestRequest } from '#/utils/latest-request';
 
 const message = useMessage();
 const { hasAccessByCodes } = useAccess();
@@ -225,6 +226,10 @@ const menuSubmitting = ref(false);
 const menuTree = ref<SystemMenuApi.Menu[]>([]);
 const selectedMenuIds = ref<number[]>([]);
 const assignTarget = ref<null | SystemRoleApi.Role>(null);
+/** 正在拉取授权数据的角色；期间其余入口禁用，避免叠加请求，序号仍是最终防线。 */
+const assignLoadingId = ref<null | number>(null);
+/** 授权抽屉的请求序号：只有最后一次请求的结果允许落地。 */
+const assignRequests = createLatestRequest();
 
 function toTreeOptions(list: SystemMenuApi.Menu[]): TreeOption[] {
   return list.map((item) => ({
@@ -317,13 +322,29 @@ function withAncestors(keys: number[]): number[] {
 }
 
 async function openAssignMenus(row: SystemRoleApi.Role) {
-  assignTarget.value = row;
-  // 一次请求拿齐：完整菜单树 + 该角色已勾选项。
-  const { checkedKeys, menus } = await getRoleMenusApi(row.id);
-  menuTree.value = menus;
-  selectedMenuIds.value = [...checkedKeys];
-  selectedNodeKey.value = null;
-  menuDrawerVisible.value = true;
+  const isLatest = assignRequests.begin();
+  assignLoadingId.value = row.id;
+  try {
+    // 一次请求拿齐：完整菜单树 + 该角色已勾选项。
+    const { checkedKeys, menus } = await getRoleMenusApi(row.id);
+    if (!isLatest()) {
+      // 期间的点击已经换了目标，这份结果属于旧目标，丢掉。
+      return;
+    }
+    // 目标、树、勾选项必须同一时刻写入：分开写就会留下「标题是 B、树是 A」的
+    // 半成品，保存时把 A 的授权覆盖到 B 上。
+    assignTarget.value = row;
+    menuTree.value = menus;
+    selectedMenuIds.value = [...checkedKeys];
+    selectedNodeKey.value = null;
+    menuDrawerVisible.value = true;
+  } catch {
+    // 失败提示由 request.ts 的全局错误拦截器统一展示，这里只负责别写坏状态。
+  } finally {
+    if (isLatest() || assignLoadingId.value === row.id) {
+      assignLoadingId.value = null;
+    }
+  }
 }
 
 async function handleAssignMenus() {
@@ -417,6 +438,10 @@ const columns = computed<DataTableColumns<SystemRoleApi.Role>>(() => {
                 h(
                   NButton,
                   {
+                    disabled:
+                      assignLoadingId.value !== null &&
+                      assignLoadingId.value !== row.id,
+                    loading: assignLoadingId.value === row.id,
                     size: 'small',
                     text: true,
                     onClick: () => openAssignMenus(row),
