@@ -56,7 +56,7 @@ func (h *Handler) Refresh(c *gin.Context) {
 		return
 	}
 
-	pair, err := h.Auth.Refresh(c.Request.Context(), request.RefreshToken)
+	pair, err := h.Auth.Refresh(c.Request.Context(), request.RefreshToken, c.ClientIP(), c.Request.UserAgent())
 	if err != nil {
 		response.Fail(c, err)
 		return

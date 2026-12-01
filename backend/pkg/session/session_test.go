@@ -53,6 +53,24 @@ func TestKeyLayout(t *testing.T) {
 	if got, want := store.userKey(42), "base:admin:user_sessions:42"; got != want {
 		t.Fatalf("userKey() = %q, want %q", got, want)
 	}
+	if got, want := store.refreshKey("abc"), "base:admin:session_refresh:abc"; got != want {
+		t.Fatalf("refreshKey() = %q, want %q", got, want)
+	}
+}
+
+// TestHashRefresh 钉住刷新令牌指纹：只存 SHA-256 十六进制摘要，同一令牌稳定，
+// 不同令牌不碰撞。
+func TestHashRefresh(t *testing.T) {
+	first := HashRefresh("refresh-token-a")
+	if len(first) != 64 {
+		t.Fatalf("len(HashRefresh()) = %d, want 64 hex chars", len(first))
+	}
+	if again := HashRefresh("refresh-token-a"); again != first {
+		t.Fatalf("HashRefresh() is not deterministic: %q != %q", again, first)
+	}
+	if other := HashRefresh("refresh-token-b"); other == first {
+		t.Fatalf("HashRefresh() collided for different tokens: %q", other)
+	}
 }
 
 // TestGetEmptyID 确认空会话 ID 在触达 Redis 之前就被拒绝：

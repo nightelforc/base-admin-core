@@ -20,6 +20,85 @@ import { refreshTokenApi } from './core';
 
 const { apiURL } = useAppConfig(import.meta.env, import.meta.env.PROD);
 
+type SharedSession = { accessToken: string; refreshToken: string };
+
+type ChannelMessage =
+  | { session: SharedSession; type: 'session' }
+  | { type: 'who' };
+
+/**
+ * 跨标签页的令牌交接。
+ *
+ * 同一浏览器里的多个标签页共享登录态，但各自持有内存中的 Pinia 副本。一个标签页
+ * 刷新后，其余标签页必须换用新令牌；否则它们会拿已经失效的旧刷新令牌再刷一次，
+ * 服务端会按重放处理并吊销会话。
+ */
+const refreshChannel: BroadcastChannel | null =
+  typeof BroadcastChannel === 'undefined'
+    ? null
+    : new BroadcastChannel('base-admin:token-refresh');
+
+function currentSharedSession(): null | SharedSession {
+  try {
+    const accessStore = useAccessStore();
+    if (!accessStore.refreshToken) {
+      return null;
+    }
+    return {
+      accessToken: accessStore.accessToken ?? '',
+      refreshToken: accessStore.refreshToken,
+    };
+  } catch {
+    // Pinia 尚未初始化（例如模块加载阶段）时无可分享的会话。
+    return null;
+  }
+}
+
+function adoptSession(session: SharedSession) {
+  const accessStore = useAccessStore();
+  accessStore.setAccessToken(session.accessToken);
+  accessStore.setRefreshToken(session.refreshToken);
+}
+
+refreshChannel?.addEventListener(
+  'message',
+  (event: MessageEvent<ChannelMessage>) => {
+    const data = event.data;
+    if (data?.type === 'who') {
+      const session = currentSharedSession();
+      if (session) {
+        refreshChannel?.postMessage({ session, type: 'session' });
+      }
+      return;
+    }
+    if (data?.type === 'session' && data.session?.refreshToken) {
+      adoptSession(data.session);
+    }
+  },
+);
+
+/** 询问其他标签页是否持有更新的令牌；没有响应就认为本页应自行刷新。 */
+function askPeerSession(): Promise<null | SharedSession> {
+  if (!refreshChannel) {
+    return Promise.resolve(null);
+  }
+  return new Promise((resolve) => {
+    const finish = (session: null | SharedSession) => {
+      clearTimeout(timer);
+      refreshChannel?.removeEventListener('message', onMessage);
+      resolve(session);
+    };
+    function onMessage(event: MessageEvent<ChannelMessage>) {
+      if (event.data?.type === 'session' && event.data.session?.refreshToken) {
+        finish(event.data.session);
+      }
+    }
+    const timer = setTimeout(() => finish(null), 100);
+    refreshChannel?.addEventListener('message', onMessage);
+    refreshChannel?.postMessage({ type: 'who' });
+  });
+}
+
 function createRequestClient(baseURL: string, options?: RequestClientOptions) {
   const client = new RequestClient({
     ...options,
@@ -46,18 +125,39 @@ function createRequestClient(baseURL: string, options?: RequestClientOptions) {
 
   /**
    * 刷新token逻辑
+   *
+   * 刷新是串行的：先跨标签页互斥，再询问对端是否已有新令牌，最后才向服务端换取。
+   * 服务端把刷新令牌当一次性凭据，任何一次"用旧票再刷"都可能被判为重放。
    */
   async function doRefreshToken() {
     const accessStore = useAccessStore();
-    const refreshToken = accessStore.refreshToken;
-    if (!refreshToken) {
+    const staleRefreshToken = accessStore.refreshToken;
+    if (!staleRefreshToken) {
       throw new Error('刷新令牌不存在');
     }
-    const { accessToken, refreshToken: newRefreshToken } =
-      await refreshTokenApi(refreshToken);
-    accessStore.setAccessToken(accessToken);
-    accessStore.setRefreshToken(newRefreshToken);
-    return accessToken;
+
+    const refresh = async () => {
+      const peer = await askPeerSession();
+      if (peer && peer.refreshToken !== staleRefreshToken) {
+        adoptSession(peer);
+        return peer.accessToken;
+      }
+
+      const { accessToken, refreshToken } =
+        await refreshTokenApi(staleRefreshToken);
+      const session: SharedSession = { accessToken, refreshToken };
+      adoptSession(session);
+      refreshChannel?.postMessage({ session, type: 'session' });
+      return accessToken;
+    };
+
+    const locks =
+      typeof navigator === 'undefined' ? undefined : navigator.locks;
+    if (locks) {
+      // 同一 origin 的所有标签页共享这把锁，避免同时拿同一枚刷新令牌换票。
+      return locks.request('base-admin:token-refresh', refresh);
+    }
+    return refresh();
   }
 
   function formatToken(token: null | string) {

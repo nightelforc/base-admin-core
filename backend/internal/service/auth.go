@@ -4,6 +4,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"strconv"
 	"strings"
 	"time"
@@ -137,6 +138,11 @@ func (s *AuthService) Login(ctx context.Context, in LoginInput) (*TokenPair, err
 		return nil, err
 	}
 
+	pair, err := s.issueTokenPair(user, sessionID)
+	if err != nil {
+		return nil, err
+	}
+
 	record := session.Session{
 		ID:        sessionID,
 		UserID:    user.ID,
@@ -145,12 +151,7 @@ func (s *AuthService) Login(ctx context.Context, in LoginInput) (*TokenPair, err
 		UserAgent: truncate(in.UserAgent, 255),
 		CreatedAt: s.now(),
 	}
-	if err := s.sessions.Create(ctx, record); err != nil {
-		return nil, err
-	}
-
-	pair, err := s.issueTokenPair(user, sessionID)
-	if err != nil {
+	if err := s.sessions.Create(ctx, record, session.HashRefresh(pair.RefreshToken)); err != nil {
 		_ = s.sessions.Delete(ctx, sessionID)
 		return nil, err
 	}
@@ -165,13 +166,16 @@ func (s *AuthService) Login(ctx context.Context, in LoginInput) (*TokenPair, err
 
 // Refresh 把有效的刷新令牌轮换为新的令牌对。会话记录是权威依据：
 // 即使令牌本身尚未过期，已撤销的会话也不能刷新。
-func (s *AuthService) Refresh(ctx context.Context, refreshToken string) (*TokenPair, error) {
+//
+// 刷新令牌一次性使用：指纹既不是当前令牌、也不在宽限窗口内时，视为被复制后
+// 重放，立刻吊销该会话并写入登录审计。
+func (s *AuthService) Refresh(ctx context.Context, refreshToken, ip, userAgent string) (*TokenPair, error) {
 	claims, err := s.tokens.Parse(refreshToken, jwt.TypeRefresh)
 	if err != nil {
 		return nil, err
 	}
 
-	session, err := s.sessions.Get(ctx, claims.SessionID)
+	record, err := s.sessions.Get(ctx, claims.SessionID)
 	if err != nil {
 		if apperr.Is(err, apperr.ErrUnauthorized) {
 			return nil, apperr.ErrTokenInvalid.WithMessage("登录状态已失效，请重新登录")
@@ -179,7 +183,7 @@ func (s *AuthService) Refresh(ctx context.Context, refreshToken string) (*TokenP
 		// Redis 故障不是"会话失效"：原样上抛，让响应层按 500 记录并暴露为服务器错误。
 		return nil, err
 	}
-	if session.UserID != claims.UserID {
+	if record.UserID != claims.UserID {
 		return nil, apperr.ErrTokenInvalid
 	}
 
@@ -193,10 +197,23 @@ func (s *AuthService) Refresh(ctx context.Context, refreshToken string) (*TokenP
 		return nil, apperr.ErrAccountDisabled
 	}
 
-	if err := s.sessions.Touch(ctx, *session); err != nil {
+	pair, err := s.issueTokenPair(user, claims.SessionID)
+	if err != nil {
 		return nil, err
 	}
-	return s.issueTokenPair(user, claims.SessionID)
+	if err := s.sessions.RotateRefresh(ctx, claims.SessionID,
+		session.HashRefresh(refreshToken), session.HashRefresh(pair.RefreshToken)); err != nil {
+		if errors.Is(err, session.ErrRefreshReuse) {
+			s.recordLogin(ctx, claims.UserID, claims.Username,
+				LoginInput{IP: ip, UserAgent: userAgent}, false, "刷新令牌被重复使用，会话已吊销")
+			return nil, apperr.ErrTokenInvalid.WithMessage("登录状态已失效，请重新登录")
+		}
+		if apperr.Is(err, apperr.ErrUnauthorized) {
+			return nil, apperr.ErrTokenInvalid.WithMessage("登录状态已失效，请重新登录")
+		}
+		return nil, err
+	}
+	return pair, nil
 }
 
 // Logout 撤销所出示访问令牌背后的会话。
