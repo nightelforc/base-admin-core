@@ -36,7 +36,19 @@ const coreRoutes: RouteRecordRaw[] = [
     name: 'Root',
     path: '/',
     redirect: preferences.app.defaultHomePath,
-    children: [],
+    children: [
+      {
+        // 个人中心不依赖后端菜单：只要登录成功就应能访问，
+        // 与 /auth/profile、/auth/password 仅需登录的权限模型保持一致。
+        component: () => import('#/views/_core/profile/index.vue'),
+        meta: {
+          hideInMenu: true,
+          title: $t('page.auth.profile'),
+        },
+        name: 'Profile',
+        path: 'profile',
+      },
+    ],
   },
   {
     component: AuthPageLayout,

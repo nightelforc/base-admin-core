@@ -79,12 +79,12 @@ export const useAuthStore = defineStore('auth', () => {
     };
   }
 
-  async function logout(redirect: boolean = true) {
-    try {
-      await logoutApi();
-    } catch {
-      // 不做任何处理
-    }
+  /**
+   * 仅清理本地登录态并回到登录页，不调用后端注销接口。
+   * 适用于服务端会话已经失效的场景，例如修改密码后后端会注销全部会话。
+   * @param redirect 是否在登录页 query 中携带当前地址
+   */
+  async function logoutLocal(redirect: boolean = true) {
     resetAllStores();
     accessStore.setLoginExpired(false);
 
@@ -97,6 +97,19 @@ export const useAuthStore = defineStore('auth', () => {
           }
         : {},
     });
+  }
+
+  /**
+   * 退出登录
+   * @param redirect 是否在登录页 query 中携带当前地址
+   */
+  async function logout(redirect: boolean = true) {
+    try {
+      await logoutApi();
+    } catch {
+      // 不做任何处理
+    }
+    await logoutLocal(redirect);
   }
 
   async function fetchUserInfo() {
@@ -115,5 +128,6 @@ export const useAuthStore = defineStore('auth', () => {
     fetchUserInfo,
     loginLoading,
     logout,
+    logoutLocal,
   };
 });

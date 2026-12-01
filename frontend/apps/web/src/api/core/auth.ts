@@ -22,6 +22,12 @@ export namespace AuthApi {
     refreshToken: string;
     tokenType: string;
   }
+
+  /** 修改密码接口参数 */
+  export interface ChangePasswordParams {
+    oldPassword: string;
+    newPassword: string;
+  }
 }
 
 /**
@@ -50,6 +56,16 @@ export async function refreshTokenApi(refreshToken: string) {
  */
 export async function logoutApi() {
   return requestClient.post('/auth/logout');
+}
+
+/**
+ * 修改当前账号密码。
+ *
+ * 后端成功后会注销该账号的全部会话（包括当前会话），
+ * 因此调用方成功后需要清理本地登录态并重新登录。
+ */
+export async function changePasswordApi(data: AuthApi.ChangePasswordParams) {
+  return requestClient.put('/auth/password', data);
 }
 
 /**
