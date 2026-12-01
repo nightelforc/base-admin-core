@@ -90,9 +90,17 @@ func (s *Store) Get(ctx context.Context, id string) (*Session, error) {
 	return &record, nil
 }
 
-// Touch 延长会话有效期，在令牌每次刷新时调用。
-func (s *Store) Touch(ctx context.Context, id string) error {
-	if err := s.client.Expire(ctx, s.key(id), s.ttl).Err(); err != nil {
+// Touch 延长会话及其用户索引的有效期，在令牌每次刷新时调用。
+//
+// 两个 key 必须一起续期：只续会话会让索引先过期，之后改密/封禁调用
+// DeleteAllForUser 读到空集合，仍在使用的会话反而漏撤。SAdd 用于在索引
+// 意外丢失时至少把当前会话补回去。
+func (s *Store) Touch(ctx context.Context, record Session) error {
+	pipe := s.client.TxPipeline()
+	pipe.Expire(ctx, s.key(record.ID), s.ttl)
+	pipe.SAdd(ctx, s.userKey(record.UserID), record.ID)
+	pipe.Expire(ctx, s.userKey(record.UserID), s.ttl)
+	if _, err := pipe.Exec(ctx); err != nil {
 		return fmt.Errorf("session: touch: %w", err)
 	}
 	return nil
@@ -118,19 +126,25 @@ func (s *Store) Delete(ctx context.Context, id string) error {
 	return nil
 }
 
+// deleteAllForUserScript 原子地读取用户会话索引、删除其中每个会话，最后删除索引。
+//
+// 分成 SMembers + pipeline 两步时，并发登录的 SAdd 可能落在随后被删除的索引里，
+// 会话本身却仍然有效，变成既不在索引、也无法被后续批量吊销的"影子会话"。
+//
+// 脚本一次触及多个 key，只适用于单实例 Redis；将来上集群时，这些 key 需要用
+// hash tag 落进同一槽。
+var deleteAllForUserScript = redis.NewScript(`
+local ids = redis.call('SMEMBERS', KEYS[1])
+for i = 1, #ids do
+  redis.call('DEL', ARGV[1] .. 'session:' .. ids[i])
+end
+redis.call('DEL', KEYS[1])
+return #ids
+`)
+
 // DeleteAllForUser 吊销某用户的全部会话，用于修改密码之后或账号被禁用时。
 func (s *Store) DeleteAllForUser(ctx context.Context, userID int64) error {
-	ids, err := s.client.SMembers(ctx, s.userKey(userID)).Result()
-	if err != nil {
-		return fmt.Errorf("session: list user sessions: %w", err)
-	}
-
-	pipe := s.client.TxPipeline()
-	for _, id := range ids {
-		pipe.Del(ctx, s.key(id))
-	}
-	pipe.Del(ctx, s.userKey(userID))
-	if _, err := pipe.Exec(ctx); err != nil {
+	if _, err := deleteAllForUserScript.Run(ctx, s.client, []string{s.userKey(userID)}, s.prefix).Result(); err != nil {
 		return fmt.Errorf("session: delete user sessions: %w", err)
 	}
 	return nil

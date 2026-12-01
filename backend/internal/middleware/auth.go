@@ -54,7 +54,12 @@ func (a *Authenticator) Middleware() gin.HandlerFunc {
 
 		session, err := a.sessions.Get(c.Request.Context(), claims.SessionID)
 		if err != nil {
-			response.Fail(c, apperr.ErrTokenInvalid.WithMessage("登录状态已失效，请重新登录"))
+			if apperr.Is(err, apperr.ErrUnauthorized) {
+				response.Fail(c, apperr.ErrTokenInvalid.WithMessage("登录状态已失效，请重新登录"))
+			} else {
+				// Redis 故障不是"会话失效"：交给响应层按 500 记录，避免全站被误判为登出。
+				response.Fail(c, err)
+			}
 			c.Abort()
 			return
 		}

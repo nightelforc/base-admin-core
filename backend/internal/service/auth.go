@@ -173,7 +173,11 @@ func (s *AuthService) Refresh(ctx context.Context, refreshToken string) (*TokenP
 
 	session, err := s.sessions.Get(ctx, claims.SessionID)
 	if err != nil {
-		return nil, apperr.ErrTokenInvalid.WithMessage("登录状态已失效，请重新登录")
+		if apperr.Is(err, apperr.ErrUnauthorized) {
+			return nil, apperr.ErrTokenInvalid.WithMessage("登录状态已失效，请重新登录")
+		}
+		// Redis 故障不是"会话失效"：原样上抛，让响应层按 500 记录并暴露为服务器错误。
+		return nil, err
 	}
 	if session.UserID != claims.UserID {
 		return nil, apperr.ErrTokenInvalid
@@ -189,7 +193,7 @@ func (s *AuthService) Refresh(ctx context.Context, refreshToken string) (*TokenP
 		return nil, apperr.ErrAccountDisabled
 	}
 
-	if err := s.sessions.Touch(ctx, claims.SessionID); err != nil {
+	if err := s.sessions.Touch(ctx, *session); err != nil {
 		return nil, err
 	}
 	return s.issueTokenPair(user, claims.SessionID)
@@ -254,8 +258,8 @@ func (s *AuthService) UpdateProfile(ctx context.Context, userID int64, nickname,
 	return s.Profile(ctx, userID)
 }
 
-// ChangePassword 校验当前密码、保存新哈希，并撤销全部会话，
-// 让其他设备上的登录一并失效。
+// ChangePassword 校验当前密码、保存新哈希，并撤销全部会话（含当前会话），
+// 让所有设备上的登录一并失效。
 func (s *AuthService) ChangePassword(ctx context.Context, userID int64, current, next string) error {
 	user, err := s.users.FindByID(ctx, userID)
 	if err != nil {
