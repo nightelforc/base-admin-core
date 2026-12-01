@@ -130,7 +130,7 @@ RBAC 基线见 [ADR 0001](adr/0001-rbac-permission-model.md)。
 2. 受保护接口：解析 Bearer token（HS256、校验 issuer/audience/exp）→ 从 Redis 读取会话 → 会话必须存在且 `userId` 一致 → 用户必须处于启用状态。
 3. `POST /auth/refresh`：校验 refresh token → 会话存在 → 用户启用 → 续期会话并**轮换**两个 token。
 4. `POST /auth/logout`：删除当前会话。
-5. 修改/重置密码时按用户删除全部会话（`{prefix}user_sessions:{userId}` 索引集合），实现强制下线。
+5. 修改/重置密码、删除账号，以及停用账号（含从停用恢复启用）时，按用户删除全部会话（`{prefix}user_sessions:{userId}` 索引集合），实现强制下线；这样重新启用后旧令牌也不会恢复可用。
 
 登录限流：同一 `username + IP` 在 `SECURITY_LOGIN_WINDOW` 内失败 `SECURITY_LOGIN_MAX_ATTEMPTS` 次后锁定 `SECURITY_LOGIN_BLOCK_DURATION`，返回 `429` 与剩余时间。
 

@@ -25,7 +25,7 @@ type updateUserRequest struct {
 	Email    string  `json:"email" binding:"omitempty,email,max=128"`
 	Phone    string  `json:"phone" binding:"max=32"`
 	Remark   string  `json:"remark" binding:"max=255"`
-	Status   *int16  `json:"status"`
+	Status   *int16  `json:"status" binding:"required,oneof=0 1"`
 	RoleIDs  []int64 `json:"roleIds"`
 }
 
@@ -111,17 +111,13 @@ func (h *Handler) UpdateUser(c *gin.Context) {
 		return
 	}
 
-	status := int16(1)
-	if request.Status != nil {
-		status = *request.Status
-	}
-
+	// status 是必填项，这样只改昵称或角色时不会意外把停用账号重新启用。
 	if err := h.Users.Update(c.Request.Context(), caller, id, service.UpdateUserInput{
 		Nickname: request.Nickname,
 		Email:    request.Email,
 		Phone:    request.Phone,
 		Remark:   request.Remark,
-		Status:   status,
+		Status:   *request.Status,
 		RoleIDs:  request.RoleIDs,
 	}); err != nil {
 		response.Fail(c, err)

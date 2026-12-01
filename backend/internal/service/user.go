@@ -196,6 +196,10 @@ func (s *UserService) Update(ctx context.Context, actor Actor, id int64, in Upda
 		return err
 	}
 
+	// 先撤销会话再写库，避免留下“已停用但旧会话还在”的窗口。
+	if err := s.revokeSessionsForStatusChange(ctx, id, status); err != nil {
+		return err
+	}
 	if err := s.users.UpdateFields(ctx, id, map[string]any{
 		"nickname": strings.TrimSpace(in.Nickname),
 		"email":    strings.TrimSpace(in.Email),
@@ -252,13 +256,33 @@ func (s *UserService) SetStatus(ctx context.Context, actorID, id int64, status i
 		}
 	}
 
-	if err := s.users.UpdateFields(ctx, id, map[string]any{"status": status}); err != nil {
+	// 与 Update 共用同一套撤销语义，并兜住历史上未清会话的停用账号。
+	if err := s.revokeSessionsForStatusChange(ctx, id, status); err != nil {
 		return err
 	}
-	if status == model.StatusDisabled {
-		return s.sessions.DeleteAllForUser(ctx, id)
+	return s.users.UpdateFields(ctx, id, map[string]any{"status": status})
+}
+
+// revokeSessionsForStatusChange 读取当前状态，在账号进入或离开停用状态时吊销全部会话。
+//
+// 停用必须清会话，否则重新启用后旧令牌会恢复可用；从停用恢复启用时再清一次，
+// 是为了兜住历史上通过“编辑用户”停用、当时没有执行清理的账号。调用点都在写库
+// 之前，Redis 故障时状态保持不变，不会留下“已停用但会话还在”的窗口。
+func (s *UserService) revokeSessionsForStatusChange(ctx context.Context, id int64, to int16) error {
+	current, err := s.users.FindByID(ctx, id)
+	if err != nil {
+		return err
 	}
-	return nil
+	if !statusChangeNeedsSessionRevoke(current.Status, to) {
+		return nil
+	}
+	return s.sessions.DeleteAllForUser(ctx, id)
+}
+
+// statusChangeNeedsSessionRevoke 判断状态变更是否涉及停用：
+// 进入停用或离开停用都必须清理会话，重复写入同一启用状态则无需清理。
+func statusChangeNeedsSessionRevoke(from, to int16) bool {
+	return from == model.StatusDisabled || to == model.StatusDisabled
 }
 
 // assertRoleGrant 在角色分配变化时执行 ADR §9.7 的提权规则。

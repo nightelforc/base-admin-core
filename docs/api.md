@@ -140,10 +140,10 @@
 | --- | --- | --- | --- |
 | GET | `/users?keyword=&status=&roleId=&page=1&pageSize=20` | `system:user:list` | 分页列表 |
 | POST | `/users` | `system:user:create` | 创建 |
-| PUT | `/users/:id` | `system:user:update` | 更新 |
+| PUT | `/users/:id` | `system:user:update` | 更新；停用或从停用恢复启用时注销该用户全部会话 |
 | DELETE | `/users/:id` | `system:user:delete` | 软删除，同时注销该用户的全部会话 |
 | PUT | `/users/:id/password` | `system:user:reset-password` | 重置密码 |
-| PUT | `/users/:id/status` | `system:user:update` | 启用/禁用 |
+| PUT | `/users/:id/status` | `system:user:update` | 启用/禁用；切换状态时注销该用户全部会话 |
 
 列表项：
 
@@ -181,7 +181,7 @@
 }
 ```
 
-更新不含 `username`（用户名不可改）与密码。重置密码 `{"password":"..."}`，状态 `{"status":1}`。
+更新不含 `username`（用户名不可改）与密码，`status` 必填（`0` 停用 / `1` 启用）。停用或从停用恢复启用时，服务端会注销该用户全部会话，因此重新启用后旧令牌不会恢复可用。重置密码 `{"password":"..."}`，状态 `{"status":1}`。
 
 ## 角色
 
