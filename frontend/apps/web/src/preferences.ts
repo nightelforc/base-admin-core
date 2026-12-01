@@ -11,7 +11,7 @@ export const overridesPreferences = defineOverridesPreferences({
     name: import.meta.env.VITE_APP_TITLE,
     // 菜单与路由由后端下发（GET /api/v1/auth/menus）
     accessMode: 'backend',
-    defaultHomePath: '/dashboard/workspace',
+    defaultHomePath: '/dashboard/workbench',
     // 使用 accessToken + refreshToken 双令牌，静默续期
     enableRefreshToken: true,
     // 令牌彻底失效时跳转登录页，而不是弹窗

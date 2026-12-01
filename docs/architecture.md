@@ -198,5 +198,5 @@ RBAC 基线见 [ADR 0001](adr/0001-rbac-permission-model.md)。
 ## 9. 前端要点
 
 - `apps/web/src/api/request.ts`：`requestClient` 走 Vben 拦截器链（解包 `{code,message,data}`、401 自动刷新、错误提示）；刷新逻辑改为读取本地 refreshToken 并回写两个新 token。
-- `apps/web/src/preferences.ts`：`accessMode: 'backend'`、`defaultHomePath: '/dashboard/workspace'`、`enableRefreshToken: true`。
+- `apps/web/src/preferences.ts`：`accessMode: 'backend'`、`defaultHomePath: '/dashboard/workbench'`、`enableRefreshToken: true`。登录后的 `homePath` 由后端按账号实际可见的菜单计算：有工作台权限时落到工作台，否则落到第一个可访问页面。
 - 页面统一使用 `Page`（`@vben/common-ui`）+ Naive UI 组件；表格用 `NDataTable` 远程分页，表单用 `NForm` + `FormRules`。

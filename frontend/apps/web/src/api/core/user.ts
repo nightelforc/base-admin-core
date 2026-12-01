@@ -31,7 +31,7 @@ export async function getUserInfoApi(): Promise<UserInfo> {
     userId: String(profile.userId),
     username: profile.username,
     desc: profile.email,
-    homePath: profile.homePath || '/dashboard/workspace',
+    homePath: profile.homePath || '/dashboard/workbench',
     // 访问令牌保存在 accessStore 中，这里只是类型占位。
     token: '',
   };

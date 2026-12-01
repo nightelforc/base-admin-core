@@ -39,13 +39,11 @@ type Profile struct {
 	HomePath string   `json:"homePath"`
 }
 
-// HomePath 是工作台仪表盘的落地路由。
-const HomePath = "/dashboard/workspace"
-
 // AuthService 实现登录、令牌轮换和账号自助管理。
 type AuthService struct {
 	users    *repository.UserRepository
 	logs     *repository.LogRepository
+	menus    *MenuService
 	hasher   *password.Hasher
 	tokens   *jwt.Manager
 	sessions *session.Store
@@ -57,6 +55,7 @@ type AuthService struct {
 type AuthDeps struct {
 	Users    *repository.UserRepository
 	Logs     *repository.LogRepository
+	Menus    *MenuService
 	Hasher   *password.Hasher
 	Tokens   *jwt.Manager
 	Sessions *session.Store
@@ -68,6 +67,7 @@ func NewAuthService(deps AuthDeps) *AuthService {
 	return &AuthService{
 		users:    deps.Users,
 		logs:     deps.Logs,
+		menus:    deps.Menus,
 		hasher:   deps.Hasher,
 		tokens:   deps.Tokens,
 		sessions: deps.Sessions,
@@ -212,6 +212,17 @@ func (s *AuthService) Profile(ctx context.Context, userID int64) (*Profile, erro
 		codes = append(codes, role.Code)
 	}
 
+	// 落地页必须来自该账号实际可见的路由：超管有工作台权限，
+	// 只拿到部分页面的角色则落到它自己的第一个页面。
+	homePath, err := s.menus.HomePathFor(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	if homePath == "" {
+		// 账号还没有被授予任何页面，保留默认值交给前端守卫兜底。
+		homePath = HomePath
+	}
+
 	return &Profile{
 		UserID:   user.ID,
 		Username: user.Username,
@@ -221,7 +232,7 @@ func (s *AuthService) Profile(ctx context.Context, userID int64) (*Profile, erro
 		Phone:    user.Phone,
 		Avatar:   user.Avatar,
 		Roles:    codes,
-		HomePath: HomePath,
+		HomePath: homePath,
 	}, nil
 }
 

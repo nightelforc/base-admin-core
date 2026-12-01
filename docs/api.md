@@ -67,9 +67,11 @@
   "phone": "",
   "avatar": "",
   "roles": ["super_admin"],
-  "homePath": "/dashboard/workspace"
+  "homePath": "/dashboard/workbench"
 }
 ```
+
+`homePath` 按账号实际可见的菜单计算：被授予工作台时为 `/dashboard/workbench`，否则取该账号路由树中的第一个可访问页面（例如只有角色查看权限时为 `/system/role`）；没有任何可访问页面时回退到默认工作台路径。
 
 ### PUT /auth/profile
 

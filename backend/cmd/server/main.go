@@ -176,9 +176,11 @@ func build(cfg *config.Config, log *slog.Logger, db *gorm.DB, rdb *goredis.Clien
 	loginThrottle := throttle.NewLimiter(rdb, cfg.Redis.KeyPrefix, cfg.Security.LoginMaxAttempts, cfg.Security.LoginWindow, cfg.Security.LoginBlockDuration)
 
 	// 领域服务：构造函数的参数就是该服务实际用到的依赖，超出范围的一律不传。
+	menuService := service.NewMenuService(menus, users)
 	authService := service.NewAuthService(service.AuthDeps{
 		Users:    users,
 		Logs:     logs,
+		Menus:    menuService,
 		Hasher:   hasher,
 		Tokens:   tokens,
 		Sessions: sessions,
@@ -186,7 +188,6 @@ func build(cfg *config.Config, log *slog.Logger, db *gorm.DB, rdb *goredis.Clien
 	})
 	userService := service.NewUserService(users, roles, hasher, sessions)
 	roleService := service.NewRoleService(roles, users, menus)
-	menuService := service.NewMenuService(menus, users)
 	logService := service.NewLogService(logs)
 	dashboardService := service.NewDashboardService(users, roles, menus, logs, cfg.Location())
 

@@ -218,6 +218,59 @@ func (s *MenuService) Routes(ctx context.Context, userID int64) ([]*Route, error
 	return buildRoutes(routable), nil
 }
 
+// HomePath 是内置工作台的落地路由。账号被授予该页面时优先落地到这里。
+const HomePath = "/dashboard/workbench"
+
+// HomePathFor 返回账号登录后的落地路由：优先内置工作台，没有该页面的
+// 权限时退到其路由树里第一个可打开的页面。账号没有任何可访问页面时
+// 返回空串，由调用方决定兜底。
+func (s *MenuService) HomePathFor(ctx context.Context, userID int64) (string, error) {
+	routes, err := s.Routes(ctx, userID)
+	if err != nil {
+		return "", err
+	}
+	return pickHomePath(routes), nil
+}
+
+// pickHomePath 在用户路由树里挑选落地页：工作台可见时固定用它，
+// 否则按展示顺序取第一个可打开的页面。
+func pickHomePath(routes []*Route) string {
+	if hasPagePath(routes, HomePath) {
+		return HomePath
+	}
+	return firstPagePath(routes)
+}
+
+// firstPagePath 按路由树的展示顺序找到第一个可打开的页面。目录节点
+// 本身不渲染内容，需要递归到子节点；没有页面的目录不会产生落地路由。
+func firstPagePath(routes []*Route) string {
+	for _, route := range routes {
+		if len(route.Children) > 0 {
+			if path := firstPagePath(route.Children); path != "" {
+				return path
+			}
+			continue
+		}
+		if route.Path != "" && route.Component != "" {
+			return route.Path
+		}
+	}
+	return ""
+}
+
+// hasPagePath 判断路由树中是否存在指定路径的可打开页面。
+func hasPagePath(routes []*Route, path string) bool {
+	for _, route := range routes {
+		if len(route.Children) == 0 && route.Path == path && route.Component != "" {
+			return true
+		}
+		if hasPagePath(route.Children, path) {
+			return true
+		}
+	}
+	return false
+}
+
 // normalize 校验并规范化菜单输入。规则按节点类型区分：
 //
 //   - catalog：path 必须以 / 开头，component 与 permission 一律清空；
