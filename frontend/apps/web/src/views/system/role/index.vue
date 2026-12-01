@@ -28,13 +28,12 @@ import {
   useMessage,
 } from 'naive-ui';
 
-import { getMenuTreeApi } from '#/api/system/menu';
+import { getRoleMenusApi } from '#/api/system/role';
 import {
   assignRoleMenusApi,
   createRoleApi,
   deleteRoleApi,
   getRoleListApi,
-  getRoleMenuIdsApi,
   updateRoleApi,
 } from '#/api/system/role';
 
@@ -178,10 +177,12 @@ async function handleSubmit() {
     } else {
       const created = await createRoleApi(payload);
       if (copySourceId.value) {
-        const sourceIds = await getRoleMenuIdsApi(copySourceId.value);
-        // 复制时重新拉一次菜单树，确保 withAncestors 用的是最新结构。
-        menuTree.value = await getMenuTreeApi();
-        await assignRoleMenusApi(created.id, withAncestors(sourceIds));
+        // 复制时直接取源角色的授权树与已选项，后端会自动补齐祖先。
+        const { checkedKeys, menus } = await getRoleMenusApi(
+          copySourceId.value,
+        );
+        menuTree.value = menus;
+        await assignRoleMenusApi(created.id, withAncestors(checkedKeys));
       }
       message.success(copySourceId.value ? '角色已复制' : '角色创建成功');
     }
@@ -294,12 +295,10 @@ function withAncestors(keys: number[]): number[] {
 
 async function openAssignMenus(row: SystemRoleApi.Role) {
   assignTarget.value = row;
-  const [tree, ids] = await Promise.all([
-    getMenuTreeApi(),
-    getRoleMenuIdsApi(row.id),
-  ]);
-  menuTree.value = tree;
-  selectedMenuIds.value = [...ids];
+  // 一次请求拿齐：完整菜单树 + 该角色已勾选项。
+  const { checkedKeys, menus } = await getRoleMenusApi(row.id);
+  menuTree.value = menus;
+  selectedMenuIds.value = [...checkedKeys];
   selectedNodeKey.value = null;
   menuDrawerVisible.value = true;
 }

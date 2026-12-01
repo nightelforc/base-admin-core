@@ -1,5 +1,7 @@
 import type { PageResult } from '../types';
 
+import type { SystemMenuApi } from './menu';
+
 import { requestClient } from '#/api/request';
 
 export namespace SystemRoleApi {
@@ -35,6 +37,12 @@ export namespace SystemRoleApi {
     sort?: number;
     status?: number;
   }
+
+  /** 授权抽屉的一次性数据：完整菜单树 + 当前角色已勾选的节点。 */
+  export interface RoleMenus {
+    checkedKeys: number[];
+    menus: SystemMenuApi.Menu[];
+  }
 }
 
 export async function getRoleListApi(params: SystemRoleApi.Query) {
@@ -59,8 +67,8 @@ export async function deleteRoleApi(id: number) {
   return requestClient.delete(`/roles/${id}`);
 }
 
-export async function getRoleMenuIdsApi(id: number) {
-  return requestClient.get<number[]>(`/roles/${id}/menus`);
+export async function getRoleMenusApi(id: number) {
+  return requestClient.get<SystemRoleApi.RoleMenus>(`/roles/${id}/menus`);
 }
 
 export async function assignRoleMenusApi(id: number, menuIds: number[]) {

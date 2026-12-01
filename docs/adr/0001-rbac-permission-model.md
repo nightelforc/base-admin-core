@@ -277,11 +277,12 @@ System                catalog  /system
 后台的"分配权限"抽屉必须满足：
 
 - **父子不联动**：勾页面不自动勾按钮，勾按钮不自动勾兄弟。`NTree` 不能开 `cascade`（当前 `frontend/apps/web/src/views/system/role/index.vue:446` 开了，这是"纯浏览角色"在界面上勾不出来的直接原因）；需要精确控制时再开 `check-strictly`，保存前统一补祖先。
-- **勾按钮自动补父节点**：只补祖先（用于路由可达），不补后代；保存时提交选中集合本身。
+- **勾按钮自动补父节点**：只补祖先（用于路由可达），不补后代；保存时提交选中集合本身。后端 `PUT /roles/:id/menus` 也会补祖先，界面补一次只是为了让回显与提交保持一致，不能反过来依赖界面。
 - **批量操作**：每个页面节点旁提供"全选本页动作""清空本页动作"两个快捷操作，避免 14 个按钮逐个点。
 - **显示权限码**：每个节点展示 `permission`，运营能对着后端文档核对。
+- **一次取数**：授权抽屉只调 `GET /roles/:id/menus`，同时拿到菜单树与已选项；不要再去借 `/menus/tree`，否则"分配权限"会隐含"菜单列表"权限。
 - **复制角色**：以现有角色为模板创建新角色，避免"每模块 × 每动作组合"手勾一遍。
-- **超管不可见、不可分配**：`super_admin` 不出现在角色列表和用户角色下拉里，因此没有"给超管配权限"或"把超管授给别人"的入口；`GET/PUT /roles/:id/menus` 对超管仍拒绝，作为接口层兜底。
+- **超管不可见、不可分配**：`super_admin` 不出现在角色列表和用户角色下拉里，因此没有"给超管配权限"或"把超管授给别人"的入口；`GET /roles/:id/menus` 对超管只读返回全量、`PUT` 拒绝，作为接口层兜底。
 - **内置记录置灰**：`built_in` 菜单的结构字段只读、删除按钮禁用；内置角色不可删、`code` 不可改（当前内置角色只有不可见的 `super_admin`，规则保留为防御）。
 
 前端 `v-access` / 按钮显隐只是体验，后端权限才是边界。
@@ -297,7 +298,8 @@ System                catalog  /system
 5. 内置菜单（`built_in`）：不可删除，不可改 `type/name/parent_id/path/component/permission`；`title/icon/sort/visible/status/keep_alive/affix_tab` 可改。
 6. 自定义菜单删除时：必须无子节点（子节点含软删的也要算，避免出现孤儿）；同一事务删除其 `role_menus` 授权。
 7. **提权约束**：非超管在分配角色或修改角色授权时，授出的权限码必须是自己已拥有的，不能授出自己没有的能力（否则一个"能管角色"的账号可以先建一个"菜单写入"角色再授给自己，绕开菜单结构只能由超管修改的约定）。
-8. 授权接口：`super_admin` 的 `GET /roles/:id/menus` 只读返回全量 ID，`PUT` 拒绝并给出明确提示。
+8. **授权集合对祖先封闭**：`role_menus` 永远只包含完整的子树。授予按钮时，其所属页面与目录由服务端自动补齐（补出来的祖先也计入第 7 条提权校验）。接口不假设调用方会传闭合集合。
+9. 授权接口：`super_admin` 的 `GET /roles/:id/menus` 只读返回全量 ID，`PUT` 拒绝并给出明确提示。
 
 ## 10. 接口契约
 
@@ -307,9 +309,9 @@ System                catalog  /system
 | `GET /auth/menus` | 当前用户路由树，不含 `button`；超管返回全量 |
 | `GET /roles` | 角色分页列表，**不含 `super_admin`** |
 | `GET /roles/options` | 可分配角色下拉，**不含 `super_admin`** |
-| `GET /roles/:id/menus` | 已授权菜单 ID 数组；超管返回全量（只读） |
-| `PUT /roles/:id/menus` | 覆盖式授权；超管拒绝 |
-| `GET /menus/tree` | 全量菜单树（含 `button`），供授权与菜单管理使用 |
+| `GET /roles/:id/menus` | `{"menus": 全量菜单树（含 button）, "checkedKeys": 已授权 ID 数组}`；超管 `checkedKeys` 返回全量（只读） |
+| `PUT /roles/:id/menus` | 覆盖式授权，服务端补齐祖先；超管拒绝 |
+| `GET /menus/tree` | 全量菜单树（含 `button`），供菜单管理使用 |
 | 业务接口 | 每个接口显式挂码；未挂码不放行 |
 
 `401` 表示会话失效（需要重新登录），`403` 表示有登录但缺权限（提示"无权限"），两者不可混用。
@@ -363,6 +365,7 @@ v1 每个受保护请求 2 条 SQL（角色、权限码），`Principal` 在请�
 
 - [x] `roleIds` 的提权拦截已落到 service 层：`service.Actor` 由 handler 构造后传入，`service/user.go` 不再需要回调 handler（`service/actor.go`）。
 - [x] 前端菜单管理页对 `built_in` 的只读范围已与后端对齐（结构字段禁用、标题/排序/可见性可改）。
+- [x] 授权集合对祖先封闭（`service/role.go` 的 `expandAncestors`），`GET /roles/:id/menus` 一次返回菜单树与已选项，授权抽屉不再依赖 `system:menu:list`。
 - [ ] 服务端导出尚未实现；实现时复用 `export` 码，不新增码。
 - [ ] 内置角色只剩 `super_admin`，它永久禁止停用；自定义角色可停用，停用后其授权立即不再生效（§5.2），界面在停用时提示"该角色下账号的权限将立即失效"。
 - [ ] `system:log:list` 共享码在授权树上会让"只授登录日志"与"只授操作日志"看起来等价；若运营确实需要分开控制，改为两个码需新增 ADR 并同步 §4.4。

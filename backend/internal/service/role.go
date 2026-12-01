@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 
@@ -214,6 +215,10 @@ func (s *RoleService) MenuIDs(ctx context.Context, id int64) ([]int64, error) {
 //
 // 非超管调用者只能授出自己已持有的权限码：否则一个能管角色的运营
 // 可以先造一个携带自己被禁止权限的角色，再授给自己（ADR §9.7）。
+//
+// 授予集合会对祖先封闭：勾了按钮，所属页面与目录自动一并授予。
+// 界面会做同样的事，但接口才是权威——直接调接口塞一串按钮 ID 时，
+// 若不补齐，就会留下"有动作码、却没有页面入口"的幽灵授权。
 func (s *RoleService) AssignMenus(ctx context.Context, actor Actor, id int64, menuIDs []int64) error {
 	role, err := s.roles.FindByID(ctx, id)
 	if err != nil {
@@ -223,23 +228,29 @@ func (s *RoleService) AssignMenus(ctx context.Context, actor Actor, id int64, me
 		return apperr.ErrProtectedRole.WithMessage("超级管理员角色默认拥有全部权限，无需分配")
 	}
 
-	unique := uniqueIDs(menuIDs)
+	all, err := s.menus.ListAll(ctx)
+	if err != nil {
+		return err
+	}
 
 	// 授权是覆盖式替换：先确认每个 ID 都还能查到，
 	// 免得把已删除的菜单写进关联表，留下看不见的脏授权。
-	grantedCodes := make([]string, 0, len(unique))
-	if len(unique) > 0 {
-		found, err := s.menus.ListByIDs(ctx, unique)
-		if err != nil {
-			return err
+	granted, err := expandAncestors(all, uniqueIDs(menuIDs))
+	if err != nil {
+		return err
+	}
+
+	// 补祖先会扩大授予集合，提权校验必须基于补完之后的码。
+	codeByID := make(map[int64]string, len(granted))
+	for _, menu := range all {
+		if menu.Permission != "" {
+			codeByID[menu.ID] = menu.Permission
 		}
-		if len(found) != len(unique) {
-			return apperr.ErrInvalidParams.WithMessage("存在已被删除的菜单，请刷新后重试")
-		}
-		for _, menu := range found {
-			if menu.Permission != "" {
-				grantedCodes = append(grantedCodes, menu.Permission)
-			}
+	}
+	grantedCodes := make([]string, 0, len(granted))
+	for _, menuID := range granted {
+		if code, ok := codeByID[menuID]; ok {
+			grantedCodes = append(grantedCodes, code)
 		}
 	}
 
@@ -247,7 +258,45 @@ func (s *RoleService) AssignMenus(ctx context.Context, actor Actor, id int64, me
 		return apperr.ErrForbidden.WithMessage("不能授出自己没有的权限：%s", strings.Join(missing, "、"))
 	}
 
-	return s.roles.ReplaceMenus(ctx, id, unique)
+	return s.roles.ReplaceMenus(ctx, id, granted)
+}
+
+// expandAncestors 把授予集合补成对祖先封闭的 ID 列表（升序、去重）。
+//
+// 菜单树的父子关系只是导航结构，但授权落在节点上：只授按钮、不授页面，
+// 会出现权限码生效而界面没有入口的中间态。这里统一补齐，让 role_menus
+// 始终是若干棵完整的子树。
+func expandAncestors(all []*model.Menu, ids []int64) ([]int64, error) {
+	byID := make(map[int64]*model.Menu, len(all))
+	for _, menu := range all {
+		byID[menu.ID] = menu
+	}
+
+	seen := make(map[int64]struct{}, len(ids))
+	granted := make([]int64, 0, len(ids))
+	for _, id := range ids {
+		menu, ok := byID[id]
+		if !ok {
+			return nil, apperr.ErrInvalidParams.WithMessage("存在已被删除的菜单，请刷新后重试")
+		}
+		for menu.ParentID > 0 {
+			if _, ok := seen[menu.ID]; !ok {
+				seen[menu.ID] = struct{}{}
+				granted = append(granted, menu.ID)
+			}
+			parent, ok := byID[menu.ParentID]
+			if !ok {
+				return nil, apperr.ErrInvalidParams.WithMessage("菜单 %s 的上级已被删除，请先修复菜单树", menu.Name)
+			}
+			menu = parent
+		}
+		if _, ok := seen[menu.ID]; !ok {
+			seen[menu.ID] = struct{}{}
+			granted = append(granted, menu.ID)
+		}
+	}
+	sort.Slice(granted, func(i, j int) bool { return granted[i] < granted[j] })
+	return granted, nil
 }
 
 func isReservedRoleCode(code string) bool {

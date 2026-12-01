@@ -1,4 +1,4 @@
-import type { Router } from 'vue-router';
+import type { RouteLocationNormalized, Router } from 'vue-router';
 
 import { LOGIN_PATH } from '@vben/constants';
 import { preferences } from '@vben/preferences';
@@ -40,6 +40,17 @@ function setupCommonGuard(router: Router) {
   });
 }
 
+function loginRedirect(to: RouteLocationNormalized) {
+  return {
+    path: LOGIN_PATH,
+    query:
+      to.fullPath === preferences.app.defaultHomePath
+        ? {}
+        : { redirect: encodeURIComponent(to.fullPath) },
+    replace: true,
+  };
+}
+
 /**
  * 权限访问守卫配置
  * @param router
@@ -71,16 +82,7 @@ function setupAccessGuard(router: Router) {
 
       // 没有访问权限，跳转登录页面
       if (to.fullPath !== LOGIN_PATH) {
-        return {
-          path: LOGIN_PATH,
-          // 如不需要，直接删除 query
-          query:
-            to.fullPath === preferences.app.defaultHomePath
-              ? {}
-              : { redirect: encodeURIComponent(to.fullPath) },
-          // 携带当前跳转的页面，登录后重新跳转该页面
-          replace: true,
-        };
+        return loginRedirect(to);
       }
       return to;
     }

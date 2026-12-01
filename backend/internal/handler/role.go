@@ -115,7 +115,10 @@ func (h *Handler) DeleteRole(c *gin.Context) {
 	response.NoContent(c)
 }
 
-// RoleMenus 返回角色已授权的菜单 ID。
+// RoleMenus 返回授权抽屉需要的数据：完整菜单树 + 该角色已勾选的菜单 ID。
+//
+// 树和已选项一次返回，前端不必再借 /menus/tree（那里要求菜单列表权限），
+// 于是"能分配权限"不再隐含"能看菜单管理"。
 func (h *Handler) RoleMenus(c *gin.Context) {
 	id, err := idParam(c)
 	if err != nil {
@@ -123,12 +126,17 @@ func (h *Handler) RoleMenus(c *gin.Context) {
 		return
 	}
 
-	menuIDs, err := h.Roles.MenuIDs(c.Request.Context(), id)
+	tree, err := h.Menus.Tree(c.Request.Context())
 	if err != nil {
 		response.Fail(c, err)
 		return
 	}
-	response.OK(c, menuIDs)
+	checkedKeys, err := h.Roles.MenuIDs(c.Request.Context(), id)
+	if err != nil {
+		response.Fail(c, err)
+		return
+	}
+	response.OK(c, gin.H{"menus": tree, "checkedKeys": checkedKeys})
 }
 
 // AssignRoleMenus 覆盖式替换角色的菜单授权。

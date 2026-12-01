@@ -192,8 +192,8 @@
 | POST | `/roles` | `system:role:create` | 创建（`code` 不可用保留值 `super_admin`） |
 | PUT | `/roles/:id` | `system:role:update` | 更新（内置角色不可改 code/status；保留 code 不能占用） |
 | DELETE | `/roles/:id` | `system:role:delete` | 删除（内置角色或仍有用户时拒绝） |
-| GET | `/roles/:id/menus` | `system:role:assign` | 已授权菜单 ID 数组；`super_admin` 返回全量（只读） |
-| PUT | `/roles/:id/menus` | `system:role:assign` | 覆盖式授权 `{"menuIds":[1,2]}`；`super_admin` 拒绝 |
+| GET | `/roles/:id/menus` | `system:role:assign` | `{"menus": 全量菜单树（含 button）, "checkedKeys": [1,2,3]}`；`super_admin` 的 `checkedKeys` 返回全量（只读） |
+| PUT | `/roles/:id/menus` | `system:role:assign` | 覆盖式授权 `{"menuIds":[1,2]}`；服务端自动补齐祖先；`super_admin` 拒绝 |
 
 角色字段：`{id,code,name,description,sort,status,builtIn,userCount,createdAt}`。
 
