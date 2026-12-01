@@ -10,9 +10,11 @@ import '@vben/styles/naive';
 import { useTitle } from '@vueuse/core';
 
 import { $t, setupI18n } from '#/locales';
+import { refreshAccessCodes } from '#/store/access-codes';
 
 import { initComponentAdapter } from './adapter/component';
 import { initSetupVbenForm } from './adapter/form';
+import { setForbiddenHandler } from './api/request';
 import App from './app.vue';
 import { router } from './router';
 
@@ -45,6 +47,11 @@ async function bootstrap(namespace: string) {
 
   // 配置 pinia-tore
   await initStores(app, { namespace });
+
+  // 权限被拒后重新取一次权限码（节流），撤权无需重新登录即可在界面生效
+  setForbiddenHandler(() => {
+    void refreshAccessCodes();
+  });
 
   // 安装权限指令
   registerAccessDirective(app);

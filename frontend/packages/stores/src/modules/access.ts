@@ -6,6 +6,19 @@ import { acceptHMRUpdate, defineStore } from 'pinia';
 
 type AccessToken = null | string;
 
+/**
+ * 跨页面刷新保留的状态。
+ *
+ * 只放「刷新后不必再问服务端」的东西：令牌（缺了就等于登出）与锁屏标记。
+ * 权限码、菜单、路由、生成标记都是服务端的当前授权，刷新后一律重取。
+ */
+export const ACCESS_PERSISTED_KEYS = [
+  'accessToken',
+  'refreshToken',
+  'isLockScreen',
+  'lockScreenPassword',
+] as const;
+
 interface AccessState {
   /**
    * 权限码
@@ -100,14 +113,9 @@ export const useAccessStore = defineStore('core-access', {
     },
   },
   persist: {
-    // 持久化
-    pick: [
-      'accessToken',
-      'refreshToken',
-      'accessCodes',
-      'isLockScreen',
-      'lockScreenPassword',
-    ],
+    // 持久化。权限码刻意不在其中：它由服务端授予、随时可能被撤销，
+    // 持久化会让页面刷新后继续按旧权限渲染按钮，必须每次重新获取。
+    pick: [...ACCESS_PERSISTED_KEYS],
   },
   state: (): AccessState => ({
     accessCodes: [],

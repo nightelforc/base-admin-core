@@ -9,7 +9,7 @@ import { resetAllStores, useAccessStore, useUserStore } from '@vben/stores';
 import { defineStore } from 'pinia';
 
 import { notification } from '#/adapter/naive';
-import { getAccessCodesApi, getUserInfoApi, loginApi, logoutApi } from '#/api';
+import { getUserInfoApi, loginApi, logoutApi } from '#/api';
 import { $t } from '#/locales';
 import { NO_MENU_PATH } from '#/router/routes';
 import { getSessionBus } from '#/store/session-bus';
@@ -45,16 +45,12 @@ export const useAuthStore = defineStore('auth', () => {
         // 整页重载成新账号，而不是继续用旧账号的身份发请求
         getSessionBus().publishLogin();
 
-        // 获取用户信息并存储到 accessStore 中
-        const [fetchUserInfoResult, accessCodes] = await Promise.all([
-          fetchUserInfo(),
-          getAccessCodesApi(),
-        ]);
-
-        userInfo = fetchUserInfoResult;
+        // 获取用户信息并存储到 accessStore 中。权限码不在这里取：
+        // 路由守卫生成路由时会一并拉取，刷新页面也走同一条路径，
+        // 避免出现“登录时取一套、刷新后另一套”的两个来源。
+        userInfo = await fetchUserInfo();
 
         userStore.setUserInfo(userInfo);
-        accessStore.setAccessCodes(accessCodes);
 
         if (accessStore.loginExpired) {
           accessStore.setLoginExpired(false);

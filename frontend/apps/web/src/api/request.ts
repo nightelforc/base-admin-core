@@ -21,6 +21,22 @@ import { refreshTokenApi } from './core';
 
 const { apiURL } = useAppConfig(import.meta.env, import.meta.env.PROD);
 
+type ForbiddenHandler = () => void;
+
+let forbiddenHandler: ForbiddenHandler | undefined;
+
+/**
+ * 注册「权限被拒（403）」的处理函数。
+ *
+ * 由 bootstrap 注入，避免 request 反向依赖业务模块（否则会和
+ * api/core/auth 形成循环 import）。回调应当自带节流——一次操作可能
+ * 同时触发多个 403。
+ * @param handler 403 时执行的回调
+ */
+export function setForbiddenHandler(handler: ForbiddenHandler) {
+  forbiddenHandler = handler;
+}
+
 function createRequestClient(baseURL: string, options?: RequestClientOptions) {
   const client = new RequestClient({
     ...options,
@@ -161,6 +177,11 @@ function createRequestClient(baseURL: string, options?: RequestClientOptions) {
       // 当前mock接口返回的错误字段是 error 或者 message
       const responseData = error?.response?.data ?? {};
       const errorMessage = responseData?.error ?? responseData?.message ?? '';
+      // 权限被拒时重新取一次权限码：管理员刚撤销的权限，
+      // 会在这里下一次渲染时从按钮上消失，不必等到重新登录。
+      if (error?.response?.status === 403) {
+        forbiddenHandler?.();
+      }
       // 如果没有错误信息，则会根据状态码进行提示
       message.error(errorMessage || msg);
     }),
