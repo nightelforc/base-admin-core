@@ -2,7 +2,7 @@ import type { RouteRecordRaw } from 'vue-router';
 
 import { mergeRouteModules, traverseTreeValues } from '@vben/utils';
 
-import { coreRoutes, fallbackNotFoundRoute } from './core';
+import { coreRoutes, fallbackNotFoundRoute, NO_MENU_PATH } from './core';
 
 const dynamicRouteFiles = import.meta.glob('./modules/**/*.ts', {
   eager: true,
@@ -34,4 +34,4 @@ const coreRouteNames = traverseTreeValues(coreRoutes, (route) => route.name);
 
 /** 有权限校验的路由列表，包含动态路由和静态路由 */
 const accessRoutes = [...dynamicRoutes, ...staticRoutes];
-export { accessRoutes, coreRouteNames, routes };
+export { accessRoutes, coreRouteNames, NO_MENU_PATH, routes };

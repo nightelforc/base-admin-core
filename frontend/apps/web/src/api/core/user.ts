@@ -31,7 +31,9 @@ export async function getUserInfoApi(): Promise<UserInfo> {
     userId: String(profile.userId),
     username: profile.username,
     desc: profile.email,
-    homePath: profile.homePath || '/dashboard/workbench',
+    // 后端一个可访问页面都没有时返回空串，前端据此展示“无可用菜单”；
+    // 不能在这里兜底到工作台，否则守卫会跳到一个该账号并不存在的路由。
+    homePath: profile.homePath ?? '',
     // 访问令牌保存在 accessStore 中，这里只是类型占位。
     token: '',
   };

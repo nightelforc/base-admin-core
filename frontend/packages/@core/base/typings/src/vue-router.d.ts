@@ -122,6 +122,11 @@ interface RouteMeta {
    */
   query?: Recordable;
   /**
+   * 基础路由里需要登录才能访问的页面（例如个人中心）
+   * @default false
+   */
+  requiresAuth?: boolean;
+  /**
    * 标题名称
    */
   title: string;

@@ -214,13 +214,11 @@ func (s *AuthService) Profile(ctx context.Context, userID int64) (*Profile, erro
 
 	// 落地页必须来自该账号实际可见的路由：超管有工作台权限，
 	// 只拿到部分页面的角色则落到它自己的第一个页面。
+	// 一个可访问页面都没有时返回空串，由前端展示“无可用菜单”；
+	// 不能用默认工作台兜底，那个路由对该账号并不存在，跳过去只会 404。
 	homePath, err := s.menus.HomePathFor(ctx, userID)
 	if err != nil {
 		return nil, err
-	}
-	if homePath == "" {
-		// 账号还没有被授予任何页面，保留默认值交给前端守卫兜底。
-		homePath = HomePath
 	}
 
 	return &Profile{

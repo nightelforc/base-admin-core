@@ -5,7 +5,7 @@ import { preferences } from '@vben/preferences';
 import { useAccessStore, useUserStore } from '@vben/stores';
 import { startProgress, stopProgress } from '@vben/utils';
 
-import { accessRoutes, coreRouteNames } from '#/router/routes';
+import { accessRoutes, coreRouteNames, NO_MENU_PATH } from '#/router/routes';
 import { useAuthStore } from '#/store';
 
 import { generateAccess } from './access';
@@ -70,6 +70,23 @@ function setupAccessGuard(router: Router) {
             preferences.app.defaultHomePath,
         );
       }
+
+      // 基础路由默认不依赖后端菜单，但像个人中心这种页面仍然需要登录：
+      // 之前 /profile 未登录也能直接渲染，等于把个人资料页暴露给了匿名访问。
+      if (to.meta.requiresAuth) {
+        if (!accessStore.accessToken) {
+          return loginRedirect(to);
+        }
+        if (!userStore.userInfo) {
+          try {
+            await authStore.fetchUserInfo();
+          } catch {
+            accessStore.setAccessToken(null);
+            return loginRedirect(to);
+          }
+        }
+      }
+
       return true;
     }
 
@@ -89,6 +106,13 @@ function setupAccessGuard(router: Router) {
 
     // 是否已经生成过动态路由
     if (accessStore.isAccessChecked) {
+      // 没有可访问菜单的账号没有工作台这个路由，停在兜底地址只会 404
+      if (
+        !userStore.userInfo?.homePath &&
+        to.path === preferences.app.defaultHomePath
+      ) {
+        return { path: NO_MENU_PATH, replace: true };
+      }
       return true;
     }
     // 生成路由表
@@ -112,9 +136,19 @@ function setupAccessGuard(router: Router) {
       (to.path === preferences.app.defaultHomePath
         ? userInfo.homePath || preferences.app.defaultHomePath
         : to.fullPath)) as string;
+    const resolvedPath = decodeURIComponent(redirectPath);
+
+    // 后端返回空 homePath 表示该账号一个可访问页面都没有，
+    // 此时跳到默认工作台只会 404，改为展示“无可用菜单”提示页。
+    if (
+      !userInfo.homePath &&
+      resolvedPath === preferences.app.defaultHomePath
+    ) {
+      return { path: NO_MENU_PATH, replace: true };
+    }
 
     return {
-      ...router.resolve(decodeURIComponent(redirectPath)),
+      ...router.resolve(resolvedPath),
       replace: true,
     };
   });
