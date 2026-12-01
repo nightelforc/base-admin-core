@@ -300,6 +300,7 @@ System                catalog  /system
 7. **提权约束**：非超管在分配角色或修改角色授权时，授出的权限码必须是自己已拥有的，不能授出自己没有的能力（否则一个"能管角色"的账号可以先建一个"菜单写入"角色再授给自己，绕开菜单结构只能由超管修改的约定）。
 8. **授权集合对祖先封闭**：`role_menus` 永远只包含完整的子树。授予按钮时，其所属页面与目录由服务端自动补齐（补出来的祖先也计入第 7 条提权校验）。接口不假设调用方会传闭合集合。
 9. 授权接口：`super_admin` 的 `GET /roles/:id/menus` 只读返回全量 ID，`PUT` 拒绝并给出明确提示。
+10. **超管密码不可被代重置**：持有 `system:user:reset-password` 的非超管不能重置 `super_admin` 账号的密码（重置即接管账号），只有超管本人可以。`PUT /users/:id/password` 在写库前校验目标身份，拒绝时返回 403。
 
 ## 10. 接口契约
 
@@ -358,6 +359,7 @@ v1 每个受保护请求 2 条 SQL（角色、权限码），`Principal` 在请�
 - 连跑两次 `migrate` + `seed`：数据不重复，`seed_runs` 各一条，`role_menus` 仍为 0 行（种子不写授权）。
 - 给任何账号（包括超管给自己）传 `roleIds: [super_admin]` → 403；`GET /roles` 与 `GET /roles/options` 不返回 `super_admin`。
 - 一个能管角色的非超管账号，建一个带 `system:menu:create` 的角色并授权（自己并无该码）→ 403。
+- 普通管理员（持有 `system:user:reset-password`）重置超管密码 → 403，超管密码与会话均不受影响；超管重置自己 → 204。
 - 内置菜单改 `path`/`permission` → 拒绝；改 `title`/`visible` → 允许且部署后不被覆盖。
 - 登录闭环：`login → profile → codes → menus → refresh → logout → 改密`。
 

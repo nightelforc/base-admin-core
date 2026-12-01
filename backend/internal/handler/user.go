@@ -147,8 +147,14 @@ func (h *Handler) DeleteUser(c *gin.Context) {
 }
 
 // ResetUserPassword 设置新密码并踢掉该用户的全部会话。
+// 目标账号是否允许被重置由 service 层结合调用者身份判断。
 func (h *Handler) ResetUserPassword(c *gin.Context) {
 	id, err := idParam(c)
+	if err != nil {
+		response.Fail(c, err)
+		return
+	}
+	caller, err := serviceActor(c)
 	if err != nil {
 		response.Fail(c, err)
 		return
@@ -160,7 +166,7 @@ func (h *Handler) ResetUserPassword(c *gin.Context) {
 		return
 	}
 
-	if err := h.Users.ResetPassword(c.Request.Context(), id, request.Password); err != nil {
+	if err := h.Users.ResetPassword(c.Request.Context(), caller, id, request.Password); err != nil {
 		response.Fail(c, err)
 		return
 	}

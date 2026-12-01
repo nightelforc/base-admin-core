@@ -7,6 +7,7 @@ import type { SystemUserApi } from '#/api/system/user';
 import { computed, h, onMounted, reactive, ref } from 'vue';
 
 import { Page } from '@vben/common-ui';
+import { useUserStore } from '@vben/stores';
 
 import {
   NButton,
@@ -33,6 +34,15 @@ import {
 import { getRoleOptionsApi } from '#/api/system/role';
 
 const message = useMessage();
+const userStore = useUserStore();
+
+// 超管账号只允许超管本人重置密码。普通管理员看到的按钮隐藏，
+// 后端仍会以 403 兜底，界面只是避免展示必然失败的入口。
+const currentUserId = computed(() => Number(userStore.userInfo?.userId ?? 0));
+
+function canResetPassword(row: SystemUserApi.User) {
+  return !row.roleCodes.includes('super_admin') || row.id === currentUserId.value;
+}
 
 const loading = ref(false);
 const rows = ref<SystemUserApi.User[]>([]);
@@ -307,35 +317,40 @@ const columns: DataTableColumns<SystemUserApi.User> = [
     key: 'actions',
     title: '操作',
     width: 260,
-    render: (row) =>
-      h(
-        NSpace,
-        { size: 4 },
-        {
-          default: () => [
-            h(
-              NButton,
-              { size: 'small', text: true, type: 'primary', onClick: () => openEdit(row) },
-              { default: () => '编辑' },
-            ),
-            h(
-              NButton,
-              { size: 'small', text: true, onClick: () => openResetPassword(row) },
-              { default: () => '重置密码' },
-            ),
-            h(
-              NButton,
-              { size: 'small', text: true, onClick: () => handleToggleStatus(row) },
-              { default: () => (row.status === 1 ? '禁用' : '启用') },
-            ),
-            h(
-              NButton,
-              { size: 'small', text: true, type: 'error', onClick: () => handleDelete(row) },
-              { default: () => '删除' },
-            ),
-          ],
-        },
-      ),
+    render: (row) => {
+      const actions = [
+        h(
+          NButton,
+          { size: 'small', text: true, type: 'primary', onClick: () => openEdit(row) },
+          { default: () => '编辑' },
+        ),
+      ];
+
+      if (canResetPassword(row)) {
+        actions.push(
+          h(
+            NButton,
+            { size: 'small', text: true, onClick: () => openResetPassword(row) },
+            { default: () => '重置密码' },
+          ),
+        );
+      }
+
+      actions.push(
+        h(
+          NButton,
+          { size: 'small', text: true, onClick: () => handleToggleStatus(row) },
+          { default: () => (row.status === 1 ? '禁用' : '启用') },
+        ),
+        h(
+          NButton,
+          { size: 'small', text: true, type: 'error', onClick: () => handleDelete(row) },
+          { default: () => '删除' },
+        ),
+      );
+
+      return h(NSpace, { size: 4 }, { default: () => actions });
+    },
   },
 ];
 
