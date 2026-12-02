@@ -13,6 +13,11 @@ const userStore = useUserStore();
 
 const tabsValue = ref<string>('basic');
 
+/** 安全设置里的“修改密码”入口，切到密码页签而不是再开一个弹窗 */
+function handleChangeTab(tab: string) {
+  tabsValue.value = tab;
+}
+
 const tabs = ref([
   {
     label: '基本设置',
@@ -41,7 +46,10 @@ const tabs = ref([
   >
     <template #content>
       <ProfileBase v-if="tabsValue === 'basic'" />
-      <ProfileSecuritySetting v-if="tabsValue === 'security'" />
+      <ProfileSecuritySetting
+        v-if="tabsValue === 'security'"
+        @change-tab="handleChangeTab"
+      />
       <ProfilePasswordSetting v-if="tabsValue === 'password'" />
       <ProfileNotificationSetting v-if="tabsValue === 'notice'" />
     </template>
