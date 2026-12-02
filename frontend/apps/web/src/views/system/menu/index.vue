@@ -31,6 +31,7 @@ import {
   useMessage,
 } from 'naive-ui';
 
+import { confirmAction } from '#/adapter/confirm';
 import {
   createMenuApi,
   deleteMenuApi,
@@ -251,10 +252,28 @@ async function handleSubmit() {
   }
 }
 
+/** 正在删除的菜单；期间删除按钮显示 loading 并禁用，避免重复提交。 */
+const deleteLoadingId = ref<null | number>(null);
+
 async function handleDelete(row: SystemMenuApi.Menu) {
-  await deleteMenuApi(row.id);
-  message.success('菜单已删除');
-  await loadData();
+  const confirmed = await confirmAction({
+    cancelText: '取消',
+    confirmText: '删除',
+    content: `删除菜单「${row.title}」后，对应路由与按钮权限不再可用，已授予各角色的该菜单授权也会一并移除，且无法恢复。`,
+    title: '删除菜单',
+  });
+  if (!confirmed) {
+    return;
+  }
+
+  deleteLoadingId.value = row.id;
+  try {
+    await deleteMenuApi(row.id);
+    message.success('菜单已删除');
+    await loadData();
+  } finally {
+    deleteLoadingId.value = null;
+  }
 }
 
 /* -------------------------------- 表格列 -------------------------------- */
@@ -350,7 +369,8 @@ const columns: DataTableColumns<SystemMenuApi.Menu> = [
               h(
                 NButton,
                 {
-                  disabled: row.builtIn,
+                  disabled: row.builtIn || deleteLoadingId.value !== null,
+                  loading: deleteLoadingId.value === row.id,
                   size: 'small',
                   text: true,
                   type: 'error',

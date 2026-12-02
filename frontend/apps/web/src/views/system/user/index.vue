@@ -24,6 +24,7 @@ import {
   useMessage,
 } from 'naive-ui';
 
+import { confirmAction } from '#/adapter/confirm';
 import { getRoleOptionsApi } from '#/api/system/role';
 import {
   createUserApi,
@@ -279,13 +280,31 @@ async function handleToggleStatus(row: SystemUserApi.User) {
   message.success(next === 1 ? '用户已启用' : '用户已禁用');
 }
 
+/** 正在删除的用户；期间删除按钮显示 loading 并禁用，避免重复提交。 */
+const deleteLoadingId = ref<null | number>(null);
+
 async function handleDelete(row: SystemUserApi.User) {
-  await deleteUserApi(row.id);
-  message.success('用户已删除');
-  if (rows.value.length === 1 && page.value > 1) {
-    page.value -= 1;
+  const confirmed = await confirmAction({
+    cancelText: '取消',
+    confirmText: '删除',
+    content: `删除用户「${row.username}」后该账号会立即下线，其角色绑定一并移除，且无法恢复。`,
+    title: '删除用户',
+  });
+  if (!confirmed) {
+    return;
   }
-  await loadData();
+
+  deleteLoadingId.value = row.id;
+  try {
+    await deleteUserApi(row.id);
+    message.success('用户已删除');
+    if (rows.value.length === 1 && page.value > 1) {
+      page.value -= 1;
+    }
+    await loadData();
+  } finally {
+    deleteLoadingId.value = null;
+  }
 }
 
 /* -------------------------------- 表格列 -------------------------------- */
@@ -381,6 +400,8 @@ const columns: DataTableColumns<SystemUserApi.User> = [
               h(
                 NButton,
                 {
+                  disabled: deleteLoadingId.value !== null,
+                  loading: deleteLoadingId.value === row.id,
                   size: 'small',
                   text: true,
                   type: 'error',

@@ -33,6 +33,7 @@ import {
   useMessage,
 } from 'naive-ui';
 
+import { confirmAction } from '#/adapter/confirm';
 import {
   assignRoleMenusApi,
   copyRoleApi,
@@ -210,10 +211,28 @@ async function handleSubmit() {
   }
 }
 
+/** 正在删除的角色；期间删除按钮显示 loading 并禁用，避免重复提交。 */
+const deleteLoadingId = ref<null | number>(null);
+
 async function handleDelete(row: SystemRoleApi.Role) {
-  await deleteRoleApi(row.id);
-  message.success('角色已删除');
-  await loadData();
+  const confirmed = await confirmAction({
+    cancelText: '取消',
+    confirmText: '删除',
+    content: `删除角色「${row.name}」后，持有该角色的账号会立即失去其附带权限，已配置的菜单授权也会一并移除，且无法恢复。`,
+    title: '删除角色',
+  });
+  if (!confirmed) {
+    return;
+  }
+
+  deleteLoadingId.value = row.id;
+  try {
+    await deleteRoleApi(row.id);
+    message.success('角色已删除');
+    await loadData();
+  } finally {
+    deleteLoadingId.value = null;
+  }
 }
 
 /* ------------------------------- 分配权限 ------------------------------- */
@@ -455,7 +474,8 @@ const columns = computed<DataTableColumns<SystemRoleApi.Role>>(() => {
                 h(
                   NButton,
                   {
-                    disabled: row.builtIn,
+                    disabled: row.builtIn || deleteLoadingId.value !== null,
+                    loading: deleteLoadingId.value === row.id,
                     size: 'small',
                     text: true,
                     type: 'error',
