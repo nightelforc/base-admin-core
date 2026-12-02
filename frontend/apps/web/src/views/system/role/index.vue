@@ -45,6 +45,7 @@ import {
 } from '#/api/system/role';
 import { createLatestList } from '#/utils/latest-list';
 import { createLatestRequest } from '#/utils/latest-request';
+import { isOutcomeUnknown } from '#/utils/request-outcome';
 
 const message = useMessage();
 const { hasAccessByCodes } = useAccess();
@@ -206,6 +207,13 @@ async function handleSubmit() {
     }
     formVisible.value = false;
     await loadData();
+  } catch (error) {
+    // 超时/断网时请求可能已经提交：关闭编辑器并重新查询，避免用户
+    // 看到“失败但弹窗还在”而再点一次，造出重复的角色编码。
+    if (isOutcomeUnknown(error)) {
+      formVisible.value = false;
+      await loadData();
+    }
   } finally {
     submitting.value = false;
   }
@@ -230,6 +238,11 @@ async function handleDelete(row: SystemRoleApi.Role) {
     await deleteRoleApi(row.id);
     message.success('角色已删除');
     await loadData();
+  } catch (error) {
+    // 结果未知时不能当成“没删掉”：重新查询，让界面回到服务端的真相。
+    if (isOutcomeUnknown(error)) {
+      await loadData();
+    }
   } finally {
     deleteLoadingId.value = null;
   }

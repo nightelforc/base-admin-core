@@ -38,6 +38,7 @@ import {
   getMenuTreeApi,
   updateMenuApi,
 } from '#/api/system/menu';
+import { isOutcomeUnknown } from '#/utils/request-outcome';
 
 const message = useMessage();
 const { hasAccessByCodes } = useAccess();
@@ -247,6 +248,13 @@ async function handleSubmit() {
     }
     formVisible.value = false;
     await loadData();
+  } catch (error) {
+    // 超时/断网时请求可能已经提交：关闭编辑器并重新查询，避免用户
+    // 看到“失败但弹窗还在”而再点一次，造出重复的菜单。
+    if (isOutcomeUnknown(error)) {
+      formVisible.value = false;
+      await loadData();
+    }
   } finally {
     submitting.value = false;
   }
@@ -271,6 +279,11 @@ async function handleDelete(row: SystemMenuApi.Menu) {
     await deleteMenuApi(row.id);
     message.success('菜单已删除');
     await loadData();
+  } catch (error) {
+    // 结果未知时不能当成“没删掉”：重新查询，让界面回到服务端的真相。
+    if (isOutcomeUnknown(error)) {
+      await loadData();
+    }
   } finally {
     deleteLoadingId.value = null;
   }

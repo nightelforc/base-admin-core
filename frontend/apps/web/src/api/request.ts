@@ -16,10 +16,22 @@ import { useAccessStore } from '@vben/stores';
 import { message } from '#/adapter/naive';
 import { useAuthStore } from '#/store';
 import { getSessionBus } from '#/store/session-bus';
+import {
+  isOutcomeUnknown,
+  OUTCOME_UNKNOWN_MESSAGE,
+} from '#/utils/request-outcome';
 
 import { refreshTokenApi } from './core';
 
 const { apiURL } = useAppConfig(import.meta.env, import.meta.env.PROD);
+
+/**
+ * 前端等待上限必须大于后端 `http.request_timeout`（30s）。
+ *
+ * 反过来（默认的 10s）会让浏览器在服务端给出结论之前就放弃：请求可能
+ * 已经提交，页面却报失败，用户再点一次就重复创建。留 5s 余量给网络回传。
+ */
+const REQUEST_TIMEOUT = 35_000;
 
 type ForbiddenHandler = () => void;
 
@@ -182,6 +194,12 @@ function createRequestClient(baseURL: string, options?: RequestClientOptions) {
       if (error?.response?.status === 403) {
         forbiddenHandler?.();
       }
+      // 结果未知（超时、断网、网关断连、服务端 50400）不能按失败提示：
+      // 页面已经把这次操作当成“没发生”，用户会直接重试，从而重复创建。
+      if (isOutcomeUnknown(error)) {
+        message.warning(OUTCOME_UNKNOWN_MESSAGE);
+        return;
+      }
       // 如果没有错误信息，则会根据状态码进行提示
       message.error(errorMessage || msg);
     }),
@@ -192,6 +210,7 @@ function createRequestClient(baseURL: string, options?: RequestClientOptions) {
 
 export const requestClient = createRequestClient(apiURL, {
   responseReturn: 'data',
+  timeout: REQUEST_TIMEOUT,
 });
 
 /**
@@ -208,6 +227,7 @@ export const requestClient = createRequestClient(apiURL, {
 export const authRequestClient = new RequestClient({
   baseURL: apiURL,
   responseReturn: 'data',
+  timeout: REQUEST_TIMEOUT,
 });
 
 authRequestClient.addResponseInterceptor(
