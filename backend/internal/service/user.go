@@ -227,7 +227,8 @@ func (s *UserService) Delete(ctx context.Context, actorID, id int64) error {
 //
 // 重置密码等价于接管账号，所以目标账号是超管时必须由超管本人操作：
 // 否则持有 reset-password 码的普通管理员可以直接改掉超管密码再登录，
-// 这会绕过"超管角色不可授予他人"的约束。
+// 这会绕过"超管角色不可授予他人"的约束。同理，非超管只能重置潜在权限
+// 不高于自己的账号，否则等于借重置密码接管一个更高权限的账号。
 func (s *UserService) ResetPassword(ctx context.Context, actor Actor, id int64, password string) error {
 	if err := s.assertPasswordResetAllowed(ctx, actor, id); err != nil {
 		return err
@@ -250,23 +251,40 @@ func (s *UserService) ResetPassword(ctx context.Context, actor Actor, id int64, 
 // assertPasswordResetAllowed 查询目标账号身份后执行重置密码的目标校验。
 // 超管跳过查询：超管本来就可以重置任何账号。
 func (s *UserService) assertPasswordResetAllowed(ctx context.Context, actor Actor, userID int64) error {
-	if actor.SuperAdmin {
+	if actor.SuperAdmin || actor.UserID == userID {
 		return nil
 	}
 	targetIsSuperAdmin, err := s.users.IsSuperAdmin(ctx, userID)
 	if err != nil {
 		return err
 	}
-	return passwordResetGuard(actor, targetIsSuperAdmin)
+	if targetIsSuperAdmin {
+		return passwordResetGuard(actor, userID, true, nil)
+	}
+	codes, err := s.users.PotentialPermissionCodes(ctx, userID)
+	if err != nil {
+		return err
+	}
+	return passwordResetGuard(actor, userID, false, codes)
 }
 
 // passwordResetGuard 是"能否重置目标账号密码"的纯规则，单独拆出来便于
-// 单元测试覆盖：非超管不得重置超管账号，重置自己或普通账号不受限制。
-func passwordResetGuard(actor Actor, targetIsSuperAdmin bool) error {
-	if actor.SuperAdmin || !targetIsSuperAdmin {
+// 单元测试覆盖：
+//   - 超管不受限制，用户可以重置自己；
+//   - 非超管不能重置超管账号；
+//   - 非超管重置他人时，目标的潜在权限必须是调用者已有权限的子集，
+//     否则等于借重置密码接管一个权限更高的账号。
+func passwordResetGuard(actor Actor, targetUserID int64, targetIsSuperAdmin bool, targetCodes []string) error {
+	if actor.SuperAdmin || actor.UserID == targetUserID {
 		return nil
 	}
-	return apperr.ErrForbidden.WithMessage("只有超级管理员可以重置超级管理员账号的密码")
+	if targetIsSuperAdmin {
+		return apperr.ErrForbidden.WithMessage("只有超级管理员可以重置超级管理员账号的密码")
+	}
+	if missing := actor.MissingPermissions(targetCodes); len(missing) > 0 {
+		return apperr.ErrForbidden.WithMessage("目标账号拥有你没有的权限，不能重置其密码：%s", strings.Join(missing, "、"))
+	}
+	return nil
 }
 
 // SetStatus 启用或停用账号。

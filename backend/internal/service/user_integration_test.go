@@ -53,7 +53,7 @@ func newIntegrationHarness(t *testing.T) *integrationHarness {
 	}
 	t.Cleanup(func() { _ = tx.Rollback().Error })
 
-	if err := tx.AutoMigrate(&model.User{}, &model.Role{}, &model.UserRole{}); err != nil {
+	if err := tx.AutoMigrate(&model.User{}, &model.Role{}, &model.UserRole{}, &model.Menu{}, &model.RoleMenu{}); err != nil {
 		t.Fatalf("prepare test schema: %v", err)
 	}
 

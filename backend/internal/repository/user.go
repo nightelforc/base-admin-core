@@ -315,6 +315,31 @@ func (r *UserRepository) PermissionCodes(ctx context.Context, userID int64) ([]s
 	return codes, nil
 }
 
+// PotentialPermissionCodes 返回账号可能获得的全部权限码。
+//
+// 与 PermissionCodes 的区别是不按角色、菜单的启停状态过滤：重置密码这类
+// "接管账号"的操作必须按潜在权限判断，否则目标账号的角色或菜单在之后被
+// 重新启用时，操作者会间接获得自己本来没有的权限。已软删的角色与菜单
+// 不可能再恢复，因此仍然排除。
+func (r *UserRepository) PotentialPermissionCodes(ctx context.Context, userID int64) ([]string, error) {
+	codes := make([]string, 0, 16)
+	err := r.DB(ctx).
+		Table(r.Tables().menus+" AS m").
+		Select("DISTINCT m.permission").
+		Joins("JOIN "+r.Tables().roleMenus+" AS rm ON rm.menu_id = m.id").
+		Joins("JOIN "+r.Tables().roles+" AS r ON r.id = rm.role_id AND r.deleted_at IS NULL").
+		Joins("JOIN "+r.Tables().userRoles+" AS ur ON ur.role_id = rm.role_id").
+		Where("ur.user_id = ?", userID).
+		Where("m.permission <> ''").
+		Where("m.deleted_at IS NULL").
+		Order("m.permission ASC").
+		Pluck("m.permission", &codes).Error
+	if err != nil {
+		return nil, apperr.ErrInternal.Wrap(err)
+	}
+	return codes, nil
+}
+
 // IsSuperAdmin 判断账号是否持有内置超管角色，
 // 即是否绕过权限校验。
 func (r *UserRepository) IsSuperAdmin(ctx context.Context, userID int64) (bool, error) {
