@@ -54,8 +54,8 @@ func TestNoBaselineGrants(t *testing.T) {
 func TestBaselineMenus(t *testing.T) {
 	t.Parallel()
 
-	if len(baselineMenus) != 23 {
-		t.Fatalf("baselineMenus = %d, want 23 (2 catalogs + 6 menus + 15 buttons)", len(baselineMenus))
+	if len(baselineMenus) != 21 {
+		t.Fatalf("baselineMenus = %d, want 21 (2 catalogs + 6 menus + 13 buttons)", len(baselineMenus))
 	}
 	names := make(map[string]bool, len(baselineMenus))
 	for _, menu := range baselineMenus {
@@ -79,15 +79,22 @@ func TestBaselineMenus(t *testing.T) {
 			t.Errorf("menu %q: %v", menu.Name, err)
 		}
 	}
-	// 18 个不同的码：5 个页面节点（4 个 list 码）+ 15 个按钮节点（14 个动作码）。
+	// 16 个不同的码：4 个页面 list 码 + 13 个按钮节点上的 12 个动作码。
 	allCodes := make(map[string]bool)
 	for _, menu := range baselineMenus {
 		if menu.Permission != "" {
 			allCodes[menu.Permission] = true
 		}
 	}
-	if len(allCodes) != 18 {
-		t.Errorf("distinct permission codes = %d, want 18", len(allCodes))
+	if len(allCodes) != 16 {
+		t.Errorf("distinct permission codes = %d, want 16", len(allCodes))
+	}
+
+	// 下线菜单不能又出现在基线里，否则 seed 会先建行再软删，语义自相矛盾。
+	for _, name := range retiredMenuNames {
+		if names[name] {
+			t.Errorf("retired menu %q is still in baselineMenus", name)
+		}
 	}
 }
 

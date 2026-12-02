@@ -121,8 +121,6 @@ var (
 	ErrUsernameTaken = New(40901, http.StatusConflict, "用户名已存在")
 	// ErrRoleCodeTaken 表示角色标识重复。
 	ErrRoleCodeTaken = New(40902, http.StatusConflict, "角色标识已存在")
-	// ErrMenuNameTaken 表示菜单名称重复。
-	ErrMenuNameTaken = New(40903, http.StatusConflict, "菜单名称标识已存在")
 	// ErrBadCredentials 对未知用户与错误密码故意保持一致，使该接口不能被用来枚举账号。
 	ErrBadCredentials = New(40010, http.StatusBadRequest, "用户名或密码错误")
 	// ErrPasswordMismatch 表示修改密码时当前密码错误。
@@ -141,10 +139,6 @@ var (
 	ErrCannotDisableSelf = New(40905, http.StatusConflict, "不能禁用当前登录账号")
 	// ErrProtectedRole 表示修改内置角色。
 	ErrProtectedRole = New(40906, http.StatusConflict, "内置角色不允许该操作")
-	// ErrProtectedMenu 表示删除拥有权限的菜单。
-	ErrProtectedMenu = New(40907, http.StatusConflict, "该菜单下存在子菜单，请先删除子菜单")
-	// ErrMenuHasChildren 表示尝试删除非叶子节点。
-	ErrMenuHasChildren = ErrProtectedMenu
 	// ErrRoleInUse 表示角色仍分配给用户或菜单。
 	ErrRoleInUse = New(40908, http.StatusConflict, "该角色已被使用，无法删除")
 	// ErrUsernameImmutable 表示尝试重命名登录账号。

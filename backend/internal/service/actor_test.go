@@ -36,15 +36,15 @@ func TestActorMissingPermissions(t *testing.T) {
 	}
 
 	got := actor.MissingPermissions([]string{
-		model.PermUserCreate, model.PermUserList, model.PermMenuDelete, model.PermUserCreate,
+		model.PermUserCreate, model.PermUserList, model.PermRoleDelete, model.PermUserCreate,
 	})
-	want := []string{model.PermUserCreate, model.PermMenuDelete}
+	want := []string{model.PermUserCreate, model.PermRoleDelete}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("MissingPermissions = %v, want %v (dedup, first-seen order)", got, want)
 	}
 
 	super := Actor{SuperAdmin: true}
-	if missing := super.MissingPermissions([]string{model.PermMenuDelete}); len(missing) != 0 {
+	if missing := super.MissingPermissions([]string{model.PermRoleDelete}); len(missing) != 0 {
 		t.Errorf("super admin MissingPermissions = %v, want none", missing)
 	}
 }

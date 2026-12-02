@@ -25,22 +25,11 @@ export namespace SystemMenuApi {
     visible: boolean;
   }
 
-  export interface Params {
-    affixTab?: boolean;
-    component?: string;
-    icon?: string;
-    keepAlive?: boolean;
-    link?: string;
-    name: string;
-    parentId?: number;
-    path?: string;
-    permission?: string;
-    redirect?: string;
-    sort?: number;
-    status?: number;
+  /** 只能调整展示字段；菜单结构由 seed/代码维护。 */
+  export interface DisplayParams {
+    sort: number;
     title: string;
-    type: MenuType;
-    visible?: boolean;
+    visible: boolean;
   }
 }
 
@@ -48,14 +37,9 @@ export async function getMenuTreeApi() {
   return requestClient.get<SystemMenuApi.Menu[]>('/menus/tree');
 }
 
-export async function createMenuApi(data: SystemMenuApi.Params) {
-  return requestClient.post<{ id: number }>('/menus', data);
-}
-
-export async function updateMenuApi(id: number, data: SystemMenuApi.Params) {
+export async function updateMenuApi(
+  id: number,
+  data: SystemMenuApi.DisplayParams,
+) {
   return requestClient.put(`/menus/${id}`, data);
-}
-
-export async function deleteMenuApi(id: number) {
-  return requestClient.delete(`/menus/${id}`);
 }

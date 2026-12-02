@@ -55,6 +55,16 @@ func Menus() seed.Seeder {
 				}
 				ids[menu.Name] = row.ID
 			}
+
+			// 下线已从基线移除的内置菜单。软删后其权限码与路由都不再参与查询；
+			// role_menus 里的授权行按 ADR §5 保留，恢复菜单即恢复授权。
+			for _, name := range retiredMenuNames {
+				if err := tx.Exec(ctx,
+					"UPDATE "+table+" SET deleted_at = now(), updated_at = now() WHERE name = ? AND built_in = true AND deleted_at IS NULL",
+					name); err != nil {
+					return fmt.Errorf("retire menu %s: %w", name, err)
+				}
+			}
 			return nil
 		},
 	}

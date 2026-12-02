@@ -2,18 +2,15 @@ package service
 
 import (
 	"context"
-	"regexp"
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/nightelforc/base-admin-core/backend/internal/model"
 	"github.com/nightelforc/base-admin-core/backend/internal/repository"
 	"github.com/nightelforc/base-admin-core/backend/pkg/apperr"
 )
-
-// routeNamePattern 匹配 vue-router 能接受的路由名。
-var routeNamePattern = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]{1,63}$`)
 
 // MenuItem 是菜单管理树的一个节点，按钮节点也包含在内。
 type MenuItem struct {
@@ -38,23 +35,13 @@ type MenuItem struct {
 	Children   []*MenuItem `json:"children"`
 }
 
-// MenuInput 是创建/更新的入参。
-type MenuInput struct {
-	ParentID   int64
-	Type       string
-	Name       string
-	Title      string
-	Path       string
-	Component  string
-	Redirect   string
-	Icon       string
-	Link       string
-	Permission string
-	Sort       int
-	Visible    bool
-	KeepAlive  bool
-	AffixTab   bool
-	Status     int16
+// MenuDisplayInput 是菜单展示字段的入参。菜单的结构字段（类型、名称、
+// 路径、组件、外链、权限码、上下级、启停状态）由 seed/代码维护，
+// 后台只能调整展示效果。
+type MenuDisplayInput struct {
+	Title   string
+	Sort    int
+	Visible bool
 }
 
 // RouteMeta 对齐 vben 的路由 meta 约定。
@@ -100,75 +87,26 @@ func (s *MenuService) Tree(ctx context.Context) ([]*MenuItem, error) {
 	return buildMenuTree(menus), nil
 }
 
-// Create 注册一个菜单节点。
-func (s *MenuService) Create(ctx context.Context, in MenuInput) (int64, error) {
-	menu, err := s.normalize(ctx, 0, in)
-	if err != nil {
-		return 0, err
-	}
-	if err := s.menus.Create(ctx, menu); err != nil {
-		return 0, err
-	}
-	return menu.ID, nil
-}
-
-// Update 修改菜单节点。内置节点保留 seeder 管辖的字段，
-// 避免部署后被改走样；只有展示字段可以改。
-func (s *MenuService) Update(ctx context.Context, id int64, in MenuInput) error {
-	existing, err := s.menus.FindByID(ctx, id)
-	if err != nil {
+// UpdateDisplay 只调整菜单的展示字段：标题、排序、是否显示。
+// 结构字段没有入参，因此改不了类型、路径、权限码或启停状态。
+func (s *MenuService) UpdateDisplay(ctx context.Context, id int64, in MenuDisplayInput) error {
+	if _, err := s.menus.FindByID(ctx, id); err != nil {
 		return err
 	}
 
-	menu, err := s.normalize(ctx, id, in)
-	if err != nil {
-		return err
+	title := strings.TrimSpace(in.Title)
+	if title == "" {
+		return apperr.ErrInvalidParams.WithMessage("请填写菜单标题")
 	}
-
-	if existing.IsBuiltIn() {
-		if err := assertMenuStructureUnchanged(existing, menu); err != nil {
-			return err
-		}
+	if utf8.RuneCountInString(title) > 64 {
+		return apperr.ErrInvalidParams.WithMessage("菜单标题不能超过 64 个字符")
 	}
 
 	return s.menus.UpdateFields(ctx, id, map[string]any{
-		"parent_id":  menu.ParentID,
-		"type":       menu.Type,
-		"name":       menu.Name,
-		"title":      menu.Title,
-		"path":       menu.Path,
-		"component":  menu.Component,
-		"redirect":   menu.Redirect,
-		"icon":       menu.Icon,
-		"link":       menu.Link,
-		"permission": menu.Permission,
-		"sort":       menu.Sort,
-		"visible":    menu.Visible,
-		"keep_alive": menu.KeepAlive,
-		"affix_tab":  menu.AffixTab,
-		"status":     menu.Status,
+		"title":   title,
+		"sort":    in.Sort,
+		"visible": in.Visible,
 	})
-}
-
-// Delete 删除叶子菜单。内置节点归 seeder 所有，
-// 不能从界面上删除。
-func (s *MenuService) Delete(ctx context.Context, id int64) error {
-	menu, err := s.menus.FindByID(ctx, id)
-	if err != nil {
-		return err
-	}
-	if menu.IsBuiltIn() {
-		return apperr.ErrProtectedMenu.WithMessage("内置菜单不允许删除")
-	}
-
-	children, err := s.menus.CountChildren(ctx, id)
-	if err != nil {
-		return err
-	}
-	if children > 0 {
-		return apperr.ErrConflict.WithMessage("请先删除该菜单下的子菜单")
-	}
-	return s.menus.Delete(ctx, id)
 }
 
 // PermissionCodesFor 返回授给用户的权限码。超级管理员的角色
@@ -269,180 +207,6 @@ func hasPagePath(routes []*Route, path string) bool {
 		}
 	}
 	return false
-}
-
-// normalize 校验并规范化菜单输入。规则按节点类型区分：
-//
-//   - catalog：path 必须以 / 开头，component 与 permission 一律清空；
-//   - menu：path 与 component 都要以 / 开头；permission 可空，非空时动作必须是 list；
-//   - button：必须挂在非按钮节点下，permission 必填且动作不能是 list，不产生路由；
-//   - embedded/link：link 必须是 http(s) 地址，path 缺省补 /external/<name>，permission 清空。
-//
-// 名称全局唯一；上级不能是自身，也不能形成环。
-func (s *MenuService) normalize(ctx context.Context, id int64, in MenuInput) (*model.Menu, error) {
-	menuType := strings.TrimSpace(in.Type)
-	if !model.IsValidMenuType(menuType) {
-		return nil, apperr.ErrInvalidParams.WithMessage("菜单类型不合法")
-	}
-
-	name := strings.TrimSpace(in.Name)
-	if !routeNamePattern.MatchString(name) {
-		return nil, apperr.ErrInvalidParams.WithMessage("路由名称需为 2-64 位字母、数字、下划线或中划线，且以字母开头")
-	}
-	title := strings.TrimSpace(in.Title)
-	if title == "" {
-		return nil, apperr.ErrInvalidParams.WithMessage("请填写菜单标题")
-	}
-
-	exists, err := s.menus.ExistsByName(ctx, name, id)
-	if err != nil {
-		return nil, err
-	}
-	if exists {
-		return nil, apperr.ErrMenuNameTaken
-	}
-
-	parentID := in.ParentID
-	if parentID < 0 {
-		parentID = 0
-	}
-	if parentID > 0 {
-		if parentID == id {
-			return nil, apperr.ErrInvalidParams.WithMessage("上级菜单不能是自身")
-		}
-		parent, err := s.menus.FindByID(ctx, parentID)
-		if err != nil {
-			return nil, apperr.ErrInvalidParams.WithMessage("上级菜单不存在")
-		}
-		if parent.Type == model.MenuTypeButton {
-			return nil, apperr.ErrInvalidParams.WithMessage("按钮下不能再挂载子菜单")
-		}
-		if id > 0 {
-			if err := s.assertNoCycle(ctx, id, parentID); err != nil {
-				return nil, err
-			}
-		}
-	}
-
-	path := strings.TrimSpace(in.Path)
-	component := strings.TrimSpace(in.Component)
-	link := strings.TrimSpace(in.Link)
-	permission := strings.TrimSpace(in.Permission)
-
-	switch menuType {
-	case model.MenuTypeCatalog:
-		if !strings.HasPrefix(path, "/") {
-			return nil, apperr.ErrInvalidParams.WithMessage("目录路径需以 / 开头")
-		}
-		component = ""
-		permission = ""
-	case model.MenuTypeMenu:
-		if !strings.HasPrefix(path, "/") {
-			return nil, apperr.ErrInvalidParams.WithMessage("页面路径需以 / 开头")
-		}
-		if !strings.HasPrefix(component, "/") {
-			return nil, apperr.ErrInvalidParams.WithMessage("页面组件需以 / 开头，例如 /system/user/index")
-		}
-		if permission != "" {
-			if err := validatePermissionCode(permission); err != nil {
-				return nil, err
-			}
-			if model.PermissionAction(permission) != model.PermActionList {
-				return nil, apperr.ErrInvalidParams.WithMessage("页面节点的权限动作必须是 list，例如 system:user:list")
-			}
-		}
-	case model.MenuTypeEmbedded, model.MenuTypeLink:
-		if !isHTTPURL(link) {
-			return nil, apperr.ErrInvalidParams.WithMessage("请填写以 http:// 或 https:// 开头的外部地址")
-		}
-		component = ""
-		permission = ""
-		if path == "" {
-			path = "/external/" + strings.ToLower(name)
-		}
-	case model.MenuTypeButton:
-		if parentID == 0 {
-			return nil, apperr.ErrInvalidParams.WithMessage("按钮必须挂在某个页面下")
-		}
-		if permission == "" {
-			return nil, apperr.ErrInvalidParams.WithMessage("请填写权限标识，例如 system:user:create")
-		}
-		if err := validatePermissionCode(permission); err != nil {
-			return nil, err
-		}
-		if model.PermissionAction(permission) == model.PermActionList {
-			return nil, apperr.ErrInvalidParams.WithMessage("按钮不能使用 list 动作；list 属于页面节点")
-		}
-		path = ""
-		component = ""
-	}
-
-	return &model.Menu{
-		ParentID:   parentID,
-		Type:       menuType,
-		Name:       name,
-		Title:      title,
-		Path:       path,
-		Component:  component,
-		Redirect:   strings.TrimSpace(in.Redirect),
-		Icon:       strings.TrimSpace(in.Icon),
-		Link:       link,
-		Permission: permission,
-		Sort:       in.Sort,
-		Visible:    in.Visible,
-		KeepAlive:  in.KeepAlive,
-		AffixTab:   in.AffixTab,
-		Status:     normalizeStatus(in.Status),
-	}, nil
-}
-
-// validatePermissionCode 校验 `{域}:{资源}:{动作}` 的形状
-// 和动作闭集（ADR §4.3）。
-func validatePermissionCode(permission string) error {
-	if !model.IsValidPermissionCode(permission) {
-		return apperr.ErrInvalidParams.WithMessage("权限标识格式应为 域:资源:动作（小写字母、数字或中划线，以字母开头），例如 system:user:create")
-	}
-	action := model.PermissionAction(permission)
-	if !model.IsValidPermissionAction(action) {
-		return apperr.ErrInvalidParams.WithMessage("权限动作 %s 不在允许范围内：list/create/update/delete/export/import/assign/copy/reset-password", action)
-	}
-	return nil
-}
-
-// assertMenuStructureUnchanged 守住内置节点中归 seeder 所有的字段。
-// 展示字段（title/icon/sort/visible/status/keep_alive/affix_tab）仍可修改；
-// redirect 不影响权限，同样可改。
-func assertMenuStructureUnchanged(existing, next *model.Menu) error {
-	same := existing.ParentID == next.ParentID &&
-		existing.Type == next.Type &&
-		existing.Name == next.Name &&
-		existing.Path == next.Path &&
-		existing.Component == next.Component &&
-		existing.Permission == next.Permission
-	if same {
-		return nil
-	}
-	return apperr.ErrProtectedMenu.WithMessage("内置菜单不允许修改类型、名称、上级、路径、组件或权限标识")
-}
-
-// assertNoCycle 从 candidateParent 向上追溯，
-// 拒绝最终指回当前菜单的上级。
-func (s *MenuService) assertNoCycle(ctx context.Context, id, candidateParent int64) error {
-	visited := map[int64]struct{}{id: {}}
-	current := candidateParent
-	for current > 0 {
-		if _, ok := visited[current]; ok {
-			return apperr.ErrInvalidParams.WithMessage("上级菜单不能是自身的下级")
-		}
-		visited[current] = struct{}{}
-
-		parent, err := s.menus.FindByID(ctx, current)
-		if err != nil {
-			return nil
-		}
-		current = parent.ParentID
-	}
-	return nil
 }
 
 func buildMenuTree(menus []*model.Menu) []*MenuItem {
@@ -557,8 +321,4 @@ func toRoute(menu *model.Menu) *Route {
 	}
 	route.Redirect = menu.Redirect
 	return route
-}
-
-func isHTTPURL(value string) bool {
-	return strings.HasPrefix(value, "http://") || strings.HasPrefix(value, "https://")
 }

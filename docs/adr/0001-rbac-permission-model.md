@@ -2,7 +2,7 @@
 
 - 日期：2026-11-27
 - 状态：已接受（本文件是基线；代码按第 13 节落地）
-- 结论：用户—角色—菜单三层、角色平级（RBAC0），菜单树同时是路由表和权限点注册表；每个页面的查看/新增/修改/删除/导出/导入分别是一个可独立勾选的动作权限点；`super_admin` 按角色 code 短路且不落授权行；基线数据由三个幂等 seeder 维护。
+- 结论：用户—角色—菜单三层、角色平级（RBAC0），菜单树同时是路由表和权限点注册表；每个页面的查看/新增/修改/删除/导出/导入分别是一个可独立勾选的动作权限点；`super_admin` 按角色 code 短路且不落授权行；菜单结构只由代码与 seeder 维护，后台运行时只能调整标题、排序、显隐；基线数据由两个幂等 seeder 维护。
 
 ## 1. 目标
 
@@ -21,7 +21,7 @@
 | R5 | 导出是独立权限，不与查看共用：能看不等于能导 |
 | R6 | 权限变更即时生效，不要求重新登录或手动踢会话 |
 | R7 | 基线数据（角色/菜单/按钮/授权）由代码维护，部署幂等，且不覆盖运营改过的开关 |
-| R8 | 内置角色与内置菜单受保护，不能删、不能改名、不能被误改导致系统锁死 |
+| R8 | 菜单结构不提供运行时新增/删除/改码/启停入口，全部由代码与 seeder 维护；后台只可调整标题、排序、显隐；内置角色不可删、不可改名 |
 | R9 | 菜单即路由：`/auth/menus` 直接输出前端可消费的路由树 |
 | R10 | 越权风险有兜底：授权、改角色这类操作自身也受权限码和提升规则约束 |
 
@@ -103,7 +103,7 @@ system:log:export           // 系统域 / 日志 / 导出
 | `button` | 必须非空，且动作 ≠ `list` | 每个动作一个节点 |
 | `embedded` / `link` | 必须为空 | 外链不涉及后端鉴权 |
 
-`service/menu.go` 的 `normalize` 是唯一写入口，负责：格式正则校验、动作白名单校验、`menu` 必须以 `:list` 结尾、`button` 必须非空且不是 `list`、`catalog`/`embedded`/`link` 强制清空、`button` 必须有父节点（父节点不能是 `button`）。seeder 直接写库绕过 service，因此 seeders 必须有校验测试。
+这些规则是**基线数据约定**：菜单结构由 seeder 维护，码的格式、动作白名单、类型对应关系在评审与 seed 测试中保证；`service/menu.go` 不再提供菜单结构写入口，只有 `UpdateDisplay` 修改 `title/sort/visible`（§9.5）。
 
 ### 4.4 码是能力标识，允许重复
 
@@ -247,16 +247,14 @@ System                catalog  /system
     SystemRoleAssign  button                               system:role:assign
     SystemRoleCopy    button                               system:role:copy
   SystemMenu          menu     /system/menu                system:menu:list   component=/system/menu/index
-    SystemMenuCreate  button                               system:menu:create
     SystemMenuUpdate  button                               system:menu:update
-    SystemMenuDelete  button                               system:menu:delete
   SystemLoginLog      menu     /system/log/login           system:log:list    component=/system/log/login/index
     SystemLoginLogExport button                            system:log:export
   SystemOperationLog  menu     /system/log/operation       system:log:list    component=/system/log/operation/index
     SystemOperationLogExport button                        system:log:export
 ```
 
-共 2 个目录、6 个页面、15 个按钮；18 个不同的权限码。
+共 2 个目录、6 个页面、13 个按钮；16 个不同的权限码。菜单结构由代码维护，后台只在菜单管理页调整标题、排序与显隐（§9.5）。
 
 ### 7.3 初始授权
 
@@ -269,7 +267,8 @@ System                catalog  /system
 两个 seeder，注册进 `internal/seeders`，部署时按固定顺序执行：`roles` → `menus`。每个 seeder 一个事务，与 `seed_runs` 记账同事务；重复执行不产生重复数据。
 
 - **自然键**：角色用 `code`，菜单用 `name`。不写死 ID，授权行通过查询把 code/name 解析成 ID。跨环境自增序列不同，固定 ID 只在一次性迁移里成立。
-- **半托管 upsert**：`built_in = true` 的记录，结构字段（`parent_id/type/name/path/component/redirect/link/permission`）以代码为准，每次部署覆盖；展示与运营字段（`title/icon/sort/status/visible/keep_alive/affix_tab`）只在插入时给默认值，已存在则不动，运营改过的标题和开关不会被部署改回。运营自建（`built_in = false`）的记录完全不碰。
+- **半托管 upsert**：`built_in = true` 的记录，结构字段（`parent_id/type/name/path/component/redirect/link/permission/status`）以代码为准，每次部署覆盖；展示字段中只有 `title/sort/visible` 允许后台调整，`icon/keep_alive/affix_tab` 没有运行期入口；展示字段只在插入时给默认值，已存在则不动，运营改过的标题和开关不会被部署改回。运营自建（`built_in = false`）的记录结构同样冻结，只保留展示调整（§9.6）。
+- **下线内置菜单**：从基线移除的内置 `name`（当前 `SystemMenuCreate`、`SystemMenuDelete`）由 seeder 按 `name + built_in = true` 幂等软删；旧环境的授权行保留但立即失效，不做物理删除。
 - **不种授权**：没有 `grants` seeder。授权是运营数据，部署不能替运营决定"谁该有什么"，也不能把运营收回的权限悄悄补回去。
 - **软删检测**：按自然键查找必须包含 `deleted_at IS NOT NULL` 的行；命中软删的内置记录直接报错并给出恢复/改名提示，不能静默新建，否则会出现两个同名节点（一个活的、一个被删的）。
 - **执行顺序**：`roles` 建角色，`menus` 建树（菜单有自己的 parent 依赖）。`seed_runs` 记录执行历史，不是版本号，也不控制"是否执行"。
@@ -280,12 +279,12 @@ System                catalog  /system
 
 - **父子不联动**：勾页面不自动勾按钮，勾按钮不自动勾兄弟。`NTree` 不能开 `cascade`（当前 `frontend/apps/web/src/views/system/role/index.vue:446` 开了，这是"纯浏览角色"在界面上勾不出来的直接原因）；需要精确控制时再开 `check-strictly`，保存前统一补祖先。
 - **勾按钮自动补父节点**：只补祖先（用于路由可达），不补后代；保存时提交选中集合本身。后端 `PUT /roles/:id/menus` 也会补祖先，界面补一次只是为了让回显与提交保持一致，不能反过来依赖界面。
-- **批量操作**：每个页面节点旁提供"全选本页动作""清空本页动作"两个快捷操作，避免 15 个按钮逐个点。
+- **批量操作**：每个页面节点旁提供"全选本页动作""清空本页动作"两个快捷操作，避免 13 个按钮逐个点。
 - **显示权限码**：每个节点展示 `permission`，运营能对着后端文档核对。
 - **一次取数**：授权抽屉只调 `GET /roles/:id/menus`，同时拿到菜单树与已选项；不要再去借 `/menus/tree`，否则"分配权限"会隐含"菜单列表"权限。
 - **复制角色**：以现有角色为模板创建新角色，避免"每模块 × 每动作组合"手勾一遍。独立授权码 `system:role:copy`；`POST /roles/:id/copy` 在一个事务里创建角色并复制源角色的菜单授权，不需要 `system:role:create` 或 `system:role:assign`。复制同样受提权约束：调用者不持有的权限码不能通过复制间接获得，`super_admin` 禁止复制。
 - **超管不可见、不可分配**：`super_admin` 不出现在角色列表和用户角色下拉里，因此没有"给超管配权限"或"把超管授给别人"的入口；`GET /roles/:id/menus` 对超管只读返回全量、`PUT` 拒绝，作为接口层兜底。
-- **内置记录置灰**：`built_in` 菜单的结构字段只读、删除按钮禁用；内置角色不可删、`code` 不可改（当前内置角色只有不可见的 `super_admin`，规则保留为防御）。
+- **菜单页只调展示**：菜单管理页不提供新增、删除、改码、启停，只允许调整 `title/sort/visible`；结构字段由代码维护，页面用文案说明。内置角色不可删、`code` 不可改（当前内置角色只有不可见的 `super_admin`，规则保留为防御）。
 
 前端 `v-access` / 按钮显隐只是体验，后端权限才是边界。
 
@@ -297,12 +296,13 @@ System                catalog  /system
 2. 不能删除或停用自己。
 3. 不能删除、停用或降级最后一个启用的 `super_admin`。
 4. 仍有用户绑定的角色不可删除（软删同理，先解绑）。
-5. 内置菜单（`built_in`）：不可删除，不可改 `type/name/parent_id/path/component/permission`；`title/icon/sort/visible/status/keep_alive/affix_tab` 可改。
-6. 自定义菜单删除时：必须无子节点（子节点含软删的也要算，避免出现孤儿）；同一事务删除其 `role_menus` 授权。
-7. **提权约束**：非超管在分配角色或修改角色授权时，授出的权限码必须是自己已拥有的，不能授出自己没有的能力（否则一个"能管角色"的账号可以先建一个"菜单写入"角色再授给自己，绕开菜单结构只能由超管修改的约定）。
+5. **菜单结构不可运行时修改**：`type/name/parent_id/path/component/redirect/icon/link/permission/status` 只由代码与 seeder 维护；`PUT /menus/:id` 只接收 `title/sort/visible`，其余字段不读不写。内置菜单不可删除。
+6. **菜单无运行时增删**：不提供新增/删除接口；下线内置菜单由 seeder 软删，旧授权行保留但立即失效，不做物理删除。
+7. **提权约束**：非超管在分配角色或修改角色授权时，授出的权限码必须是自己已拥有的，不能授出自己没有的能力（否则一个"能管角色"的账号可以先建一个"菜单写入"角色再授给自己；菜单结构已无运行时写入入口，本条继续约束角色授权）。
 8. **授权集合对祖先封闭**：`role_menus` 永远只包含完整的子树。授予按钮时，其所属页面与目录由服务端自动补齐（补出来的祖先也计入第 7 条提权校验）。接口不假设调用方会传闭合集合。
 9. 授权接口：`super_admin` 的 `GET /roles/:id/menus` 只读返回全量 ID，`PUT` 拒绝并给出明确提示。
 10. **超管密码不可被代重置**：持有 `system:user:reset-password` 的非超管不能重置 `super_admin` 账号的密码（重置即接管账号），只有超管本人可以。`PUT /users/:id/password` 在写库前校验目标身份，拒绝时返回 403。
+11. **菜单写入不参与授权**：菜单接口的任何字段都不能改变某个角色或用户的有效权限码；权限码集合只由 `role_menus` 与菜单基线决定。
 
 ## 10. 接口契约
 
@@ -314,7 +314,8 @@ System                catalog  /system
 | `GET /roles/options` | 可分配角色下拉，**不含 `super_admin`** |
 | `GET /roles/:id/menus` | `{"menus": 全量菜单树（含 button）, "checkedKeys": 已授权 ID 数组}`；超管 `checkedKeys` 返回全量（只读） |
 | `PUT /roles/:id/menus` | 覆盖式授权，服务端补齐祖先；超管拒绝 |
-| `GET /menus/tree` | 全量菜单树（含 `button`），供菜单管理使用 |
+| `GET /menus/tree` | 全量菜单树（含 `button`），供菜单管理页只读展示 |
+| `PUT /menus/:id` | 只更新 `title/sort/visible`；请求中的 `type/permission/status` 等结构字段被忽略，无法借此改变权限码 |
 | 业务接口 | 每个接口显式挂码；未挂码不放行 |
 
 `401` 表示会话失效（需要重新登录），`403` 表示有登录但缺权限（提示"无权限"），两者不可混用。
@@ -345,11 +346,12 @@ v1 每个受保护请求 2 条 SQL（角色、权限码），`Principal` 在请�
    - `repository/user.go:265-282` `PermissionCodes` join `roles` 并过滤 `status/deleted_at`；
    - `repository/menu.go:29-45` `ListForUser` 同样过滤角色状态。
 4. **超管只读**：`handler/role.go:119-132` 对超管返回全量菜单 ID。
-5. **菜单校验**：`service/menu.go` 的 `normalize` 增加码格式/动作白名单/类型对应规则（§4.3），`embedded`/`link` 清空 `permission`；内置菜单结构字段只读。
+5. **菜单入口收窄**：菜单只提供 `GET /menus/tree` 与 `PUT /menus/:id`（仅 `title/sort/visible`）；删除创建/删除接口与 `system:menu:create`/`system:menu:delete` 两个码，结构由 seeder 维护（§9.5）。
 6. **角色保护**：`service/role.go` 的保护改读 `built_in` 字段；`service/user.go:142,188` 与 `service/role.go` 的授权入口按 §9 增加调用者判定（拒绝授出调用者没有的码、拒绝把 `super_admin` 授予任何其他账号）；`repository/role.go` 的列表与下拉排除 `super_admin`。
 7. **seeders**：`internal/seeders` 实现 `roles`/`menus` 并注册（§7.4），不实现 `grants`，补幂等测试（连跑两次）与软删报错测试。
-8. **前端**：`views/system/role/index.vue` 去掉 `cascade`、加"全选/清空本页动作"、节点显示权限码、角色复制；`views/system/menu/index.vue` 内置记录结构字段只读。
+8. **前端**：`views/system/role/index.vue` 去掉 `cascade`、加"全选/清空本页动作"、节点显示权限码、角色复制；`views/system/menu/index.vue` 只保留展示调整（标题/排序/显隐），不提供新增/删除/改码/启停。
 9. **文档**：`docs/architecture.md` §3 表清单与 §5、`docs/api.md` 的权限码与角色接口说明、`docs/backend/migrate.md` 的 Stage 5 指向同步更新。
+10. **BE-01 回归**：`PUT /menus/:id` 携带 `permission/status/type` 不生效；低权账号改完标题/排序/显隐后 `/auth/codes` 保持不变；`POST /menus`、`DELETE /menus/:id` 返回 404/405。
 
 验收用例：
 
@@ -361,15 +363,16 @@ v1 每个受保护请求 2 条 SQL（角色、权限码），`Principal` 在请�
 - 软删菜单后，其码与路由一起消失；恢复后一起回来。
 - 连跑两次 `migrate` + `seed`：数据不重复，`seed_runs` 各一条，`role_menus` 仍为 0 行（种子不写授权）。
 - 给任何账号（包括超管给自己）传 `roleIds: [super_admin]` → 403；`GET /roles` 与 `GET /roles/options` 不返回 `super_admin`。
-- 一个能管角色的非超管账号，建一个带 `system:menu:create` 的角色并授权（自己并无该码）→ 403。
+- 一个能管角色的非超管账号，建一个带 `system:menu:update` 的角色并授权（自己并无该码）→ 403。
 - 普通管理员（持有 `system:user:reset-password`）重置超管密码 → 403，超管密码与会话均不受影响；超管重置自己 → 204。
-- 内置菜单改 `path`/`permission` → 拒绝；改 `title`/`visible` → 允许且部署后不被覆盖。
+- `POST /menus`、`DELETE /menus/:id` → 404/405；`PUT /menus/:id` 只改 `title/sort/visible`，带 `permission/status/type` 不生效，`/auth/codes` 不变。
+- 旧环境存在 `SystemMenuCreate`/`SystemMenuDelete` 时，重跑 `seed` 后两行被软删，`/auth/codes` 中对应码消失。
 - 登录闭环：`login → profile → codes → menus → refresh → logout → 改密`。
 
 ## 14. 遗留
 
 - [x] `roleIds` 的提权拦截已落到 service 层：`service.Actor` 由 handler 构造后传入，`service/user.go` 不再需要回调 handler（`service/actor.go`）。
-- [x] 前端菜单管理页对 `built_in` 的只读范围已与后端对齐（结构字段禁用、标题/排序/可见性可改）。
+- [x] 菜单管理页只保留展示调整（标题/排序/显隐）；结构字段、权限码与启停由代码维护，运行时不可新增/删除/改码（BE-01）。
 - [x] 授权集合对祖先封闭（`service/role.go` 的 `expandAncestors`），`GET /roles/:id/menus` 一次返回菜单树与已选项，授权抽屉不再依赖 `system:menu:list`。
 - [ ] 服务端导出尚未实现；实现时复用 `export` 码，不新增码。
 - [ ] 内置角色只剩 `super_admin`，它永久禁止停用；自定义角色可停用，停用后其授权立即不再生效（§5.2），界面在停用时提示"该角色下账号的权限将立即失效"。

@@ -101,16 +101,8 @@ var baselineMenus = []menuSeed{
 		Icon: "lucide:menu", Permission: model.PermMenuList, Sort: 3,
 	},
 	{
-		Name: "SystemMenuCreate", Parent: "SystemMenu", Type: model.MenuTypeButton, Title: "新增菜单",
-		Permission: model.PermMenuCreate, Sort: 1,
-	},
-	{
-		Name: "SystemMenuUpdate", Parent: "SystemMenu", Type: model.MenuTypeButton, Title: "编辑菜单",
-		Permission: model.PermMenuUpdate, Sort: 2,
-	},
-	{
-		Name: "SystemMenuDelete", Parent: "SystemMenu", Type: model.MenuTypeButton, Title: "删除菜单",
-		Permission: model.PermMenuDelete, Sort: 3,
+		Name: "SystemMenuUpdate", Parent: "SystemMenu", Type: model.MenuTypeButton, Title: "调整菜单展示",
+		Permission: model.PermMenuUpdate, Sort: 1,
 	},
 	{
 		Name: "SystemLoginLog", Parent: "System", Type: model.MenuTypeMenu, Title: "登录日志",
@@ -131,3 +123,8 @@ var baselineMenus = []menuSeed{
 		Permission: model.PermLogExport, Sort: 1,
 	},
 }
+
+// retiredMenuNames 是从基线中下线的内置菜单。后台不再提供新增/删除
+// 菜单的入口，这两个按钮没有对应接口；seed 时把它们软删，避免留下
+// 没人使用的权限码和菜单行。
+var retiredMenuNames = []string{"SystemMenuCreate", "SystemMenuDelete"}

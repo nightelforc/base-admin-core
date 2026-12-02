@@ -38,7 +38,3 @@ func (m *Menu) IsRoutable() bool {
 
 // IsEnabled 判断节点是否处于启用状态。
 func (m *Menu) IsEnabled() bool { return m.Status == StatusEnabled }
-
-// IsBuiltIn 判断节点是否由 seeder 维护。内置节点不可删除，
-// 且结构字段只读。
-func (m *Menu) IsBuiltIn() bool { return m.BuiltIn }

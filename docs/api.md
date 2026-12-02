@@ -206,10 +206,10 @@
 
 | 方法 | 路径 | 权限码 | 说明 |
 | --- | --- | --- | --- |
-| GET | `/menus/tree` | `system:menu:list` | 全量菜单树（含按钮）；`builtIn` 记录的结构字段只读 |
-| POST | `/menus` | `system:menu:create` | 创建 |
-| PUT | `/menus/:id` | `system:menu:update` | 更新 |
-| DELETE | `/menus/:id` | `system:menu:delete` | 删除（存在子菜单时拒绝） |
+| GET | `/menus/tree` | `system:menu:list` | 全量菜单树（含按钮），供菜单管理页展示 |
+| PUT | `/menus/:id` | `system:menu:update` | 只更新 `title/sort/visible`；请求中的 `type/permission/status` 等结构字段被忽略 |
+
+菜单结构（类型、层级、权限码、启停）由代码与 seeder 维护，运行时不提供新增、删除、改码、启停入口。
 
 菜单字段：
 
@@ -237,14 +237,14 @@
 }
 ```
 
-`type` 取值与要求：
+`type` 取值与要求（只约束代码里的菜单数据，接口不接收这些字段的写入）：
 
 - `catalog`：目录，必须有以 `/` 开头的 `path`，忽略 `component`，`permission` 强制为空；
 - `menu`：页面，`path` 与 `component` 都必须以 `/` 开头，`component` 为 `views` 下的相对路径（不带 `.vue`）；`permission` 可空（仅需登录的页面），非空必须以 `:list` 结尾；
 - `button`：按钮，`parentId > 0`，`permission` 必须是动作码（`create/update/delete/export/import/assign/copy/reset-password` 之一），不能是 `list`；
 - `embedded` / `link`：外链，`link` 必须是 `http(s)://` 地址，`permission` 强制为空。
 
-权限码格式 `{域}:{资源}:{动作}`，完整规则见 [ADR 0001](adr/0001-rbac-permission-model.md)。`builtIn` 记录的 `type/name/parentId/path/component/permission` 只读。
+权限码格式 `{域}:{资源}:{动作}`，完整规则见 [ADR 0001](adr/0001-rbac-permission-model.md)。菜单的结构字段全部只读；`PUT /menus/:id` 只接受 `title`、`sort`、`visible`，改这些字段不会改变任何权限码。
 
 ## 日志
 
@@ -278,11 +278,10 @@
 | 40400 | 404 | 资源不存在 |
 | 40401 / 40402 / 40403 | 404 | 用户 / 角色 / 菜单不存在 |
 | 40900 | 409 | 冲突 |
-| 40901 / 40902 / 40903 | 409 | 用户名 / 角色标识 / 菜单名称已存在 |
+| 40901 / 40902 | 409 | 用户名 / 角色标识已存在 |
 | 40904 | 409 | 不能删除自己 |
 | 40905 | 409 | 不能停用自己 |
 | 40906 | 409 | 内置角色或最后一个超级管理员受保护 |
-| 40907 | 409 | 内置菜单受保护 |
 | 40908 | 409 | 角色仍被用户使用 |
 | 42900 | 429 | 请求过于频繁 |
 | 42901 | 429 | 登录失败次数过多 |

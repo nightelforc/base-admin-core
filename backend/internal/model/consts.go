@@ -52,9 +52,7 @@ const (
 	PermRoleCopy   = "system:role:copy"
 
 	PermMenuList   = "system:menu:list"
-	PermMenuCreate = "system:menu:create"
 	PermMenuUpdate = "system:menu:update"
-	PermMenuDelete = "system:menu:delete"
 
 	PermLogList   = "system:log:list"
 	PermLogExport = "system:log:export"
