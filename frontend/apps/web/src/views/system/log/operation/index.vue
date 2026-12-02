@@ -19,6 +19,7 @@ import {
 } from 'naive-ui';
 
 import { getOperationLogsApi } from '#/api/system/log';
+import { formatTimeOrDash } from '#/utils/format-time';
 import { createLatestList } from '#/utils/latest-list';
 
 const page = ref(1);
@@ -70,10 +71,6 @@ function openDetail(row: SystemLogApi.OperationLog) {
   detailVisible.value = true;
 }
 
-function formatTime(value: string) {
-  return value ? value.replace('T', ' ').slice(0, 19) : '-';
-}
-
 function methodTagType(method: string): 'error' | 'info' | 'success' {
   if (method === 'DELETE') {
     return 'error';
@@ -119,7 +116,7 @@ const columns: DataTableColumns<SystemLogApi.OperationLog> = [
     key: 'createdAt',
     title: '操作时间',
     width: 180,
-    render: (row) => formatTime(row.createdAt),
+    render: (row) => formatTimeOrDash(row.createdAt),
   },
   {
     key: 'actions',

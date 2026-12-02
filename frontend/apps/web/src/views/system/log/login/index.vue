@@ -19,6 +19,7 @@ import {
 } from 'naive-ui';
 
 import { getLoginLogsApi } from '#/api/system/log';
+import { formatTimeOrDash } from '#/utils/format-time';
 import { createLatestList } from '#/utils/latest-list';
 
 const page = ref(1);
@@ -75,10 +76,6 @@ function handleReset() {
   handleSearch();
 }
 
-function formatTime(value: string) {
-  return value ? value.replace('T', ' ').slice(0, 19) : '-';
-}
-
 const columns: DataTableColumns<SystemLogApi.LoginLog> = [
   { key: 'id', title: 'ID', width: 80 },
   { key: 'username', title: '用户名', minWidth: 120 },
@@ -105,7 +102,7 @@ const columns: DataTableColumns<SystemLogApi.LoginLog> = [
     key: 'createdAt',
     title: '登录时间',
     width: 180,
-    render: (row) => formatTime(row.createdAt),
+    render: (row) => formatTimeOrDash(row.createdAt),
   },
 ];
 

@@ -34,6 +34,7 @@ import {
   updateUserApi,
   updateUserStatusApi,
 } from '#/api/system/user';
+import { formatTimeOrDash } from '#/utils/format-time';
 import { createLatestList } from '#/utils/latest-list';
 import { isOutcomeUnknown } from '#/utils/request-outcome';
 
@@ -365,7 +366,7 @@ const columns: DataTableColumns<SystemUserApi.User> = [
     key: 'lastLoginAt',
     title: '最后登录',
     minWidth: 170,
-    render: (row) => row.lastLoginAt?.replace('T', ' ').slice(0, 19) ?? '-',
+    render: (row) => formatTimeOrDash(row.lastLoginAt),
   },
   {
     key: 'actions',
