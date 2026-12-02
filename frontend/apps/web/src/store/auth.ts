@@ -8,7 +8,7 @@ import { resetAllStores, useAccessStore, useUserStore } from '@vben/stores';
 
 import { defineStore } from 'pinia';
 
-import { notification } from '#/adapter/naive';
+import { message, notification } from '#/adapter/naive';
 import { getUserInfoApi, loginApi, logoutApi } from '#/api';
 import { $t } from '#/locales';
 import { NO_MENU_PATH } from '#/router/routes';
@@ -101,7 +101,12 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   /**
-   * 退出登录
+   * 退出登录。
+   *
+   * 用户视角只有一种结果：已经退出。本地登录态在这里被彻底清掉，
+   * 服务端注销是尽力而为——断网、服务端故障都只影响那一次调用，
+   * 不改变“这台设备已经退出”的事实，因此不向用户报错。
+   * 若担心令牌在别处泄露，修改密码会让该账号的全部会话一并失效。
    * @param redirect 是否在登录页 query 中携带当前地址
    */
   async function logout(redirect: boolean = true) {
@@ -109,9 +114,11 @@ export const useAuthStore = defineStore('auth', () => {
       // 显式传入当前令牌：登出接口不依赖全局登录态是否已被清理
       await logoutApi(accessStore.accessToken);
     } catch {
-      // 会话可能已经失效，后端返回 401 属于预期，忽略即可
+      // 401 说明会话本就不在了；网络或服务端异常由“尽力而为”的语义接受，
+      // 不把内部失败转成用户面前的错误提示。
     }
     await logoutLocal(redirect);
+    message.success('已退出登录');
   }
 
   async function fetchUserInfo() {
