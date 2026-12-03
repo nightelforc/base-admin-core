@@ -37,13 +37,18 @@ const RefreshGrace = time.Minute
 var ErrRefreshReuse = errors.New("session: refresh token reused")
 
 // Session 是存储的记录。
+//
+// AuthVersion 是签发该会话时账号的凭据版本号。改密、重置密码或停用账号会
+// 递增数据库里的版本号，鉴权与刷新时比对不一致即视为会话已失效。这样即使
+// 会话清理与登录并发（BE-03），旧密码也换不回可用的登录态。
 type Session struct {
-	ID        string    `json:"id"`
-	UserID    int64     `json:"user_id"`
-	Username  string    `json:"username"`
-	IP        string    `json:"ip"`
-	UserAgent string    `json:"user_agent"`
-	CreatedAt time.Time `json:"created_at"`
+	ID          string    `json:"id"`
+	UserID      int64     `json:"user_id"`
+	Username    string    `json:"username"`
+	IP          string    `json:"ip"`
+	UserAgent   string    `json:"user_agent"`
+	AuthVersion int64     `json:"auth_version"`
+	CreatedAt   time.Time `json:"created_at"`
 }
 
 // Store 把会话存在 "{prefix}session:{id}" 下，并在 "{prefix}user_sessions:{userID}"

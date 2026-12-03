@@ -81,6 +81,41 @@ func (r *UserRepository) UpdateFields(ctx context.Context, id int64, fields map[
 	return updateFields(ctx, r.Base, id, fields)
 }
 
+// CompareAndSwapPasswordHash 仅当账号当前摘要仍为 oldHash 时写入 newHash。
+//
+// 登录成功后的透明 rehash 必须走这个条件更新：如果期间密码已被重置/修改，
+// 条件不成立、返回 false，调用者应放弃本次登录，而不是用旧密码的新摘要
+// 把刚写入的新密码覆盖掉（BE-03）。
+func (r *UserRepository) CompareAndSwapPasswordHash(ctx context.Context, id int64, oldHash, newHash string) (bool, error) {
+	result := r.DB(ctx).Model(&model.User{}).
+		Where("id = ? AND password_hash = ?", id, oldHash).
+		Update("password_hash", newHash)
+	if result.Error != nil {
+		return false, apperr.ErrInternal.Wrap(result.Error)
+	}
+	return result.RowsAffected > 0, nil
+}
+
+// UpdatePassword 写入新密码摘要，并在同一条 UPDATE 中递增凭据版本号。
+//
+// 版本号递增会让该账号已签发的会话在下次鉴权/刷新时失效；与密码写在同一条
+// 语句里，避免"密码已换、会话仍然有效"的中间窗口（BE-03）。
+func (r *UserRepository) UpdatePassword(ctx context.Context, id int64, hash string) error {
+	result := r.DB(ctx).Model(&model.User{}).
+		Where("id = ?", id).
+		Updates(map[string]any{
+			"password_hash": hash,
+			"auth_version":  gorm.Expr("auth_version + 1"),
+		})
+	if result.Error != nil {
+		return apperr.ErrInternal.Wrap(result.Error)
+	}
+	if result.RowsAffected == 0 {
+		return apperr.ErrUserNotFound
+	}
+	return nil
+}
+
 // UpdateWithRoles 在一个事务里更新账号资料并覆盖角色分配。
 // 任一步失败都整体回滚，避免资料已改而角色未变。
 func (r *UserRepository) UpdateWithRoles(ctx context.Context, id int64, fields map[string]any, roleIDs []int64) error {

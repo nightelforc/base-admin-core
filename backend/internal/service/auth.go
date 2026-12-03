@@ -121,12 +121,22 @@ func (s *AuthService) Login(ctx context.Context, in LoginInput) (*TokenPair, err
 		return nil, apperr.ErrBadCredentials
 	}
 
-	// 登录成功后透明升级过期的 bcrypt cost。尽力而为：写回失败不影响
-	// 本次登录，下一次登录会再尝试。
+	// 登录成功后透明升级过期的 bcrypt cost。写回必须是条件更新：若期间密码
+	// 已被重置/修改，旧密码的新摘要不能再覆盖新密码（BE-03）。
 	if s.hasher.NeedsRehash(user.PasswordHash) {
-		if digest, err := s.hasher.Rehash(in.Password); err == nil {
-			_ = s.users.UpdateFields(ctx, user.ID, map[string]any{"password_hash": digest})
+		digest, err := s.hasher.Rehash(in.Password)
+		if err != nil {
+			return nil, err
 		}
+		updated, err := s.users.CompareAndSwapPasswordHash(ctx, user.ID, user.PasswordHash, digest)
+		if err != nil {
+			return nil, err
+		}
+		if !updated {
+			s.recordLogin(ctx, user.ID, username, in, false, "登录凭据已变更")
+			return nil, apperr.ErrBadCredentials.WithMessage("登录凭据已变更，请重新登录")
+		}
+		user.PasswordHash = digest
 	}
 
 	if err := s.throttle.Reset(ctx, username, in.IP); err != nil {
@@ -144,12 +154,13 @@ func (s *AuthService) Login(ctx context.Context, in LoginInput) (*TokenPair, err
 	}
 
 	record := session.Session{
-		ID:        sessionID,
-		UserID:    user.ID,
-		Username:  user.Username,
-		IP:        in.IP,
-		UserAgent: truncate(in.UserAgent, 255),
-		CreatedAt: s.now(),
+		ID:          sessionID,
+		UserID:      user.ID,
+		Username:    user.Username,
+		IP:          in.IP,
+		UserAgent:   truncate(in.UserAgent, 255),
+		AuthVersion: user.AuthVersion,
+		CreatedAt:   s.now(),
 	}
 	if err := s.sessions.Create(ctx, record, session.HashRefresh(pair.RefreshToken)); err != nil {
 		_ = s.sessions.Delete(ctx, sessionID)
@@ -195,6 +206,12 @@ func (s *AuthService) Refresh(ctx context.Context, refreshToken, ip, userAgent s
 	if !user.IsEnabled() {
 		_ = s.sessions.Delete(ctx, claims.SessionID)
 		return nil, apperr.ErrAccountDisabled
+	}
+	// 会话必须由当前凭据版本签发。改密/重置/停用之后旧版本会话立即失效，
+	// 不依赖 Redis 里的撤销动作是否赶在并发登录之前完成（BE-03）。
+	if record.AuthVersion != user.AuthVersion {
+		_ = s.sessions.Delete(ctx, claims.SessionID)
+		return nil, apperr.ErrTokenInvalid.WithMessage("登录状态已失效，请重新登录")
 	}
 
 	pair, err := s.issueTokenPair(user, claims.SessionID)
@@ -297,7 +314,7 @@ func (s *AuthService) ChangePassword(ctx context.Context, userID int64, current,
 	if err != nil {
 		return err
 	}
-	if err := s.users.UpdateFields(ctx, userID, map[string]any{"password_hash": hash}); err != nil {
+	if err := s.users.UpdatePassword(ctx, userID, hash); err != nil {
 		return err
 	}
 	return s.sessions.DeleteAllForUser(ctx, userID)

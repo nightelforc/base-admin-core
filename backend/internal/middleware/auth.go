@@ -86,6 +86,13 @@ func (a *Authenticator) Middleware() gin.HandlerFunc {
 			c.Abort()
 			return
 		}
+		// 会话必须由当前凭据版本签发：改密、重置、停用都会递增版本号，
+		// 旧令牌即使签名有效也立即失效（BE-03）。
+		if session.AuthVersion != user.AuthVersion {
+			response.Fail(c, apperr.ErrTokenInvalid.WithMessage("登录状态已失效，请重新登录"))
+			c.Abort()
+			return
+		}
 
 		principal := &Principal{
 			UserID:    user.ID,

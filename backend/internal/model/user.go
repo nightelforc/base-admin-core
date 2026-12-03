@@ -14,6 +14,7 @@ type User struct {
 	ID           int64          `gorm:"column:id;primaryKey;autoIncrement" json:"id"`
 	Username     string         `gorm:"column:username;size:64;not null" json:"username"`
 	PasswordHash string         `gorm:"column:password_hash;size:255;not null" json:"-"`
+	AuthVersion  int64          `gorm:"column:auth_version;not null;default:0" json:"-"`
 	Nickname     string         `gorm:"column:nickname;size:64;not null;default:''" json:"nickname"`
 	Email        string         `gorm:"column:email;size:128;not null;default:''" json:"email"`
 	Phone        string         `gorm:"column:phone;size:32;not null;default:''" json:"phone"`

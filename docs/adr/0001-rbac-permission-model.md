@@ -303,6 +303,7 @@ System                catalog  /system
 9. 授权接口：`super_admin` 的 `GET /roles/:id/menus` 只读返回全量 ID，`PUT` 拒绝并给出明确提示。
 10. **重置密码不能越过自己的权限**：持有 `system:user:reset-password` 的非超管重置他人密码时，目标账号的潜在权限（角色已绑定、含停用角色与停用菜单上的码，排除已软删的行）必须全部是操作者已有的权限；目标持有 `super_admin` 时只有超管本人可以操作。`PUT /users/:id/password` 在写库前校验，拒绝返回 403 并列出缺的码。重置自己仍然要求旧密码，不走本接口。
 11. **菜单写入不参与授权**：菜单接口的任何字段都不能改变某个角色或用户的有效权限码；权限码集合只由 `role_menus` 与菜单基线决定。
+12. **凭据版本与会话绑定**：`users.auth_version` 在密码变更（修改、重置、登录时的透明 rehash）与账号状态切换（停用、恢复启用）的同一条 UPDATE 中递增；会话记录创建时的版本，受保护接口与刷新都要求会话版本与数据库一致，不一致返回 `401` 并要求重新登录。登录的透明 rehash 使用 `WHERE id = ? AND password_hash = ?` 的条件更新，0 行即放弃本次登录并提示重试。目的：避免"登录已完成验密、但尚未写入会话"的并发窗口把旧密码重新写回，或留下由旧密码建立的可用会话。
 
 ## 10. 接口契约
 
@@ -368,6 +369,7 @@ v1 每个受保护请求 2 条 SQL（角色、权限码），`Principal` 在请�
 - `POST /menus`、`DELETE /menus/:id` → 404/405；`PUT /menus/:id` 只改 `title/sort/visible`，带 `permission/status/type` 不生效，`/auth/codes` 不变。
 - 旧环境存在 `SystemMenuCreate`/`SystemMenuDelete` 时，重跑 `seed` 后两行被软删，`/auth/codes` 中对应码消失。
 - 登录闭环：`login → profile → codes → menus → refresh → logout → 改密`。
+- 并发登录回归（BE-03）：登录完成验密后、写会话前密码被重置 → 透明 rehash 的条件更新影响 0 行，本次登录放弃、新密码保持有效；改密、重置、停用/恢复启用后 `auth_version` 递增，旧版本会话在鉴权与刷新时返回 `401`。
 
 ## 14. 遗留
 

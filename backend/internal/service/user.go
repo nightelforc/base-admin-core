@@ -6,11 +6,12 @@ import (
 	"strings"
 	"time"
 
+	"gorm.io/gorm"
+
 	"github.com/nightelforc/base-admin-core/backend/internal/model"
 	"github.com/nightelforc/base-admin-core/backend/internal/repository"
 	"github.com/nightelforc/base-admin-core/backend/pkg/apperr"
 	"github.com/nightelforc/base-admin-core/backend/pkg/password"
-	"github.com/nightelforc/base-admin-core/backend/pkg/session"
 )
 
 // usernamePattern 让账号名对 URL 和日志都友好。
@@ -67,16 +68,24 @@ type UpdateUserInput struct {
 	RoleIDs  []int64
 }
 
+// SessionRevoker 是撤销账号全部会话的最小依赖。
+//
+// 抽成接口是为了在单元/集成测试里注入假实现，避免为了测试"改密后踢会话"
+// 去连真实 Redis。
+type SessionRevoker interface {
+	DeleteAllForUser(ctx context.Context, userID int64) error
+}
+
 // UserService 负责账号生命周期。
 type UserService struct {
 	users    *repository.UserRepository
 	roles    *repository.RoleRepository
 	hasher   *password.Hasher
-	sessions *session.Store
+	sessions SessionRevoker
 }
 
 // NewUserService 组装账号相关用例。
-func NewUserService(users *repository.UserRepository, roles *repository.RoleRepository, hasher *password.Hasher, sessions *session.Store) *UserService {
+func NewUserService(users *repository.UserRepository, roles *repository.RoleRepository, hasher *password.Hasher, sessions SessionRevoker) *UserService {
 	return &UserService{users: users, roles: roles, hasher: hasher, sessions: sessions}
 }
 
@@ -196,16 +205,21 @@ func (s *UserService) Update(ctx context.Context, actor Actor, id int64, in Upda
 	}
 
 	// 先撤销会话再写库，避免留下“已停用但旧会话还在”的窗口。
-	if err := s.revokeSessionsForStatusChange(ctx, id, status); err != nil {
+	bumpVersion, err := s.revokeSessionsForStatusChange(ctx, id, status)
+	if err != nil {
 		return err
 	}
-	return s.users.UpdateWithRoles(ctx, id, map[string]any{
+	fields := map[string]any{
 		"nickname": strings.TrimSpace(in.Nickname),
 		"email":    strings.TrimSpace(in.Email),
 		"phone":    strings.TrimSpace(in.Phone),
 		"remark":   strings.TrimSpace(in.Remark),
 		"status":   status,
-	}, roleIDs)
+	}
+	if bumpVersion {
+		fields["auth_version"] = gorm.Expr("auth_version + 1")
+	}
+	return s.users.UpdateWithRoles(ctx, id, fields, roleIDs)
 }
 
 // Delete 软删账号。
@@ -241,7 +255,7 @@ func (s *UserService) ResetPassword(ctx context.Context, actor Actor, id int64, 
 	if err != nil {
 		return err
 	}
-	if err := s.users.UpdateFields(ctx, id, map[string]any{"password_hash": hash}); err != nil {
+	if err := s.users.UpdatePassword(ctx, id, hash); err != nil {
 		return err
 	}
 	// 用新凭据强制该用户在所有地方重新登录。
@@ -300,10 +314,15 @@ func (s *UserService) SetStatus(ctx context.Context, actorID, id int64, status i
 	}
 
 	// 与 Update 共用同一套撤销语义，并兜住历史上未清会话的停用账号。
-	if err := s.revokeSessionsForStatusChange(ctx, id, status); err != nil {
+	bumpVersion, err := s.revokeSessionsForStatusChange(ctx, id, status)
+	if err != nil {
 		return err
 	}
-	return s.users.UpdateFields(ctx, id, map[string]any{"status": status})
+	fields := map[string]any{"status": status}
+	if bumpVersion {
+		fields["auth_version"] = gorm.Expr("auth_version + 1")
+	}
+	return s.users.UpdateFields(ctx, id, fields)
 }
 
 // revokeSessionsForStatusChange 读取当前状态，在账号进入或离开停用状态时吊销全部会话。
@@ -311,15 +330,21 @@ func (s *UserService) SetStatus(ctx context.Context, actorID, id int64, status i
 // 停用必须清会话，否则重新启用后旧令牌会恢复可用；从停用恢复启用时再清一次，
 // 是为了兜住历史上通过“编辑用户”停用、当时没有执行清理的账号。调用点都在写库
 // 之前，Redis 故障时状态保持不变，不会留下“已停用但会话还在”的窗口。
-func (s *UserService) revokeSessionsForStatusChange(ctx context.Context, id int64, to int16) error {
+//
+// 返回是否需要在同一条 UPDATE 里递增凭据版本号：并发登录可能在会话清理之后
+// 仍写入一条旧版本会话，版本号递增保证这条会话在鉴权时被拒绝（BE-03）。
+func (s *UserService) revokeSessionsForStatusChange(ctx context.Context, id int64, to int16) (bool, error) {
 	current, err := s.users.FindByID(ctx, id)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if !statusChangeNeedsSessionRevoke(current.Status, to) {
-		return nil
+		return false, nil
 	}
-	return s.sessions.DeleteAllForUser(ctx, id)
+	if err := s.sessions.DeleteAllForUser(ctx, id); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 // statusChangeNeedsSessionRevoke 判断状态变更是否涉及停用：
