@@ -1,5 +1,7 @@
 import type { RouteLocationNormalized, Router } from 'vue-router';
 
+import type { BasicUserInfo } from '@vben/types';
+
 import { LOGIN_PATH } from '@vben/constants';
 import { preferences } from '@vben/preferences';
 import { useAccessStore, useUserStore } from '@vben/stores';
@@ -53,6 +55,35 @@ function loginRedirect(to: RouteLocationNormalized) {
 }
 
 /**
+ * 生成并保存当前账号的菜单与动态路由
+ *
+ * 只负责“填充”侧栏和路由表，不决定能否访问：/profile 这类核心路由
+ * 即使账号一个菜单都没有也要能渲染。菜单生成失败也不阻断已通过鉴权
+ * 的核心页面，下一次普通路由导航会重试。
+ */
+async function initAccessMenus(
+  router: Router,
+  userInfo: BasicUserInfo,
+  accessCodes?: string[],
+) {
+  const accessStore = useAccessStore();
+  const codes = accessCodes ?? (await getAccessCodesApi());
+  accessStore.setAccessCodes(codes);
+
+  const { accessibleMenus, accessibleRoutes } = await generateAccess({
+    roles: userInfo.roles ?? [],
+    router,
+    // 则会在菜单中显示，但是访问会被重定向到403
+    routes: accessRoutes,
+  });
+
+  // 保存菜单信息和路由信息
+  accessStore.setAccessMenus(accessibleMenus);
+  accessStore.setAccessRoutes(accessibleRoutes);
+  accessStore.setIsAccessChecked(true);
+}
+
+/**
  * 权限访问守卫配置
  * @param router
  */
@@ -78,15 +109,27 @@ function setupAccessGuard(router: Router) {
         if (!accessStore.accessToken) {
           return loginRedirect(to);
         }
-        if (!userStore.userInfo) {
+
+        let userInfo = userStore.userInfo;
+        if (!userInfo) {
           try {
-            await authStore.fetchUserInfo();
+            userInfo = await authStore.fetchUserInfo();
           } catch {
             // 同时清掉 refreshToken：否则刷新页面后又会拿已经失效的刷新令牌
             // 再进一次刷新流程，把失败循环拖长。
             accessStore.setAccessToken(null);
             accessStore.setRefreshToken(null);
             return loginRedirect(to);
+          }
+        }
+
+        // 刷新后重建侧栏：核心路由不按菜单鉴权，但不建菜单用户就会被困在
+        // 当前页（侧栏为空，无法导航到其它页面）。
+        if (!accessStore.isAccessChecked) {
+          try {
+            await initAccessMenus(router, userInfo);
+          } catch {
+            // 忽略：页面本身已经通过鉴权，菜单失败留给下一次普通导航重试
           }
         }
       }
@@ -127,21 +170,9 @@ function setupAccessGuard(router: Router) {
       userStore.userInfo || authStore.fetchUserInfo(),
       getAccessCodesApi(),
     ]);
-    accessStore.setAccessCodes(accessCodes);
-    const userRoles = userInfo.roles ?? [];
 
-    // 生成菜单和路由
-    const { accessibleMenus, accessibleRoutes } = await generateAccess({
-      roles: userRoles,
-      router,
-      // 则会在菜单中显示，但是访问会被重定向到403
-      routes: accessRoutes,
-    });
+    await initAccessMenus(router, userInfo, accessCodes);
 
-    // 保存菜单信息和路由信息
-    accessStore.setAccessMenus(accessibleMenus);
-    accessStore.setAccessRoutes(accessibleRoutes);
-    accessStore.setIsAccessChecked(true);
     const redirectPath = (from.query.redirect ??
       (to.path === preferences.app.defaultHomePath
         ? userInfo.homePath || preferences.app.defaultHomePath
